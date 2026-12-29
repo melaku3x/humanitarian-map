@@ -1,0 +1,316 @@
+import {
+  Scene, PerspectiveCamera, WebGLRenderer, Color, Vector2, Vector3, Shape, Path, ExtrudeGeometry,
+  BufferGeometry, Float32BufferAttribute, Mesh, LineSegments, LineBasicMaterial, MeshLambertMaterial,
+  DirectionalLight, AmbientLight, TextureLoader, Raycaster, PCFSoftShadowMap, NoColorSpace,
+  OrbitControls, geoEqualEarth, geoPath, feature
+} from './lib/vendor.js';
+import { RISK, CRISES } from './data.js';
+
+const $ = id => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const phone = () => innerWidth <= 760;
+
+/* 1. COLORS: country color is always the INFORM risk score */
+const STEPS = [[0, '#23566b'], [2, '#2f7a80'], [3, '#5fa287'], [4, '#b3b867'], [5, '#f0b445'], [6, '#f5803a'], [7, '#ec4a3f'], [8, '#d3246b']];
+const riskColor = s => s === undefined ? '#3d4446' : STEPS.findLast(([min]) => s >= min)[1];
+$('ramp').innerHTML = STEPS.map(([n, c]) => `<i style="background:${c}" data-n="${n}"></i>`).join('');
+
+/* 2. HEIGHTS: the three things a country's height can show.
+      perUnit = map units of height for one unit of data, band = data gap between lines on the walls */
+const crisisOf = {};
+CRISES.forEach(c => c.iso.forEach(id => crisisOf[id] = c));
+const MODES = {
+  need: { value: c => c.need, country: id => crisisOf[id]?.need, perUnit: .36, band: 5, text: v => v.toFixed(1) + 'M',
+    key: 'Taller means more people in need. Each line on a cliff is 5 million people.' },
+  gap: { value: c => 100 - c.funded, country: id => crisisOf[id] && 100 - crisisOf[id].funded, perUnit: .085, band: 20, text: v => v + '%',
+    key: 'Taller means more of the UN appeal went unpaid. Each line on a cliff is 20%.' },
+  risk: { value: c => Math.max(...c.iso.map(i => RISK[i])), country: id => RISK[id], perUnit: .75, band: 2, text: v => v.toFixed(1),
+    key: 'Taller means a higher INFORM risk score, out of 10. Each line on a cliff is 2 points.' }
+};
+let mode = 'need';
+const BASE = .35;
+const heightOf = id => BASE + (MODES[mode].country(id) || 0) * MODES[mode].perUnit;
+
+/* 3. PROJECTION: Equal Earth, so country sizes are fair to compare */
+const SCALE = 37, HALF_W = 2.70663 * SCALE, HALF_H = 1.31736 * SCALE;
+const proj = geoEqualEarth().scale(SCALE).translate([0, 0]).precision(.05);
+const toMap = (lon, lat) => { const [x, y] = proj([lon, lat]); return [x, -y]; };
+
+/* 4. SCENE */
+const canvas = $('map');
+let renderer;
+try { renderer = new WebGLRenderer({ canvas, antialias: true }); }
+catch (e) { $('key').textContent = 'This map needs WebGL. Turn on hardware acceleration in your browser and reload.'; throw e; }
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = PCFSoftShadowMap;
+const scene = new Scene();
+scene.background = new Color('#000');
+const camera = new PerspectiveCamera(32, 1, 1, 900);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas);
+Object.assign(controls, { enableDamping: true, dampingFactor: .07, maxPolarAngle: 1.35, minDistance: 22, maxDistance: 330, screenSpacePanning: false, zoomToCursor: true });
+
+scene.add(new AmbientLight('#b8c8ff', 1.15));
+const sun = new DirectionalLight('#fff0d8', 2.7);
+sun.position.set(-95, 70, 75);           // north-west, same side as the shaded relief
+sun.castShadow = true;
+sun.shadow.mapSize.set(phone() ? 2048 : 4096, phone() ? 2048 : 4096);
+Object.assign(sun.shadow.camera, { left: -105, right: 105, top: 75, bottom: -75, near: 1, far: 320 });
+sun.shadow.normalBias = .12;
+scene.add(sun);
+
+/* 5. MATERIALS: tops get the terrain, walls get a line for every step of data */
+const big = !phone() && renderer.capabilities.maxTextureSize >= 8192;
+const relief = new TextureLoader().load(`assets/relief-${big ? '8k' : '4k'}.jpg`, () => dirty = true);
+relief.colorSpace = NoColorSpace;
+relief.anisotropy = renderer.capabilities.getMaxAnisotropy();
+const bandHeight = { value: MODES.need.band * MODES.need.perUnit };
+
+function topMaterial(color) {
+  const m = new MeshLambertMaterial({ color, map: relief });
+  m.onBeforeCompile = s => s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>',
+    'float r = texture2D(map, vMapUv).r; diffuseColor.rgb *= clamp((r - .575) * 4.6 + .86, .1, 1.9);');
+  m.customProgramCacheKey = () => 'top';
+  return m;
+}
+function wallMaterial(color) {
+  const m = new MeshLambertMaterial({ color });
+  m.onBeforeCompile = s => {
+    s.uniforms.band = bandHeight;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZ = (modelMatrix * vec4(position, 1.)).z;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vZ; uniform float band;')
+      .replace('#include <color_fragment>', `
+        float z = (vZ - ${BASE.toFixed(2)}) / band;
+        float d = abs(fract(z + .5) - .5) / max(fwidth(z), 1e-4);
+        float line = (1. - smoothstep(.6, 1.6, d)) * step(.5, z);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (.6 + .1 * min(z, 4.)), vec3(1., .93, .8), line * .6);`);
+  };
+  m.customProgramCacheKey = () => 'wall';
+  return m;
+}
+
+/* 6. COUNTRIES: join the risk table to the polygons by ISO3 code, then extrude them */
+const countries = [];
+function rings(polygon) {                    // project one polygon into flat map coordinates
+  const out = []; let cur;
+  geoPath(proj, {
+    moveTo: (x, y) => out.push(cur = [[x, -y]]), lineTo: (x, y) => cur.push([x, -y]), closePath() {}, arc() {}, beginPath() {}
+  })({ type: 'Polygon', coordinates: polygon });
+  return out.filter(r => r.length > 3);
+}
+const area = r => r.reduce((a, [x, y], i) => { const [u, v] = r[(i + 1) % r.length]; return a + x * v - u * y; }, 0) / 2;
+const inside = ([x, y], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+
+function build(f) {
+  const shapes = [], edge = [];
+  const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+  for (const p of polys) {
+    const rs = rings(p).map(r => ({ r, a: area(r) })).sort((a, b) => Math.abs(b.a) - Math.abs(a.a));
+    if (!rs.length) continue;
+    const sign = Math.sign(rs[0].a), outers = rs.filter(o => Math.sign(o.a) === sign);
+    outers.forEach(o => { o.shape = new Shape(o.r.map(q => new Vector2(...q))); shapes.push(o.shape); });
+    rs.filter(o => Math.sign(o.a) !== sign).forEach(h =>
+      outers.find(o => inside(h.r[0], o.r))?.shape.holes.push(new Path(h.r.map(q => new Vector2(...q)))));
+    rs.forEach(({ r }) => r.forEach((q, i) => { const n = r[(i + 1) % r.length]; edge.push(q[0], q[1], 1, n[0], n[1], 1); }));
+  }
+  if (!shapes.length) return;
+  const geo = new ExtrudeGeometry(shapes, { depth: 1, bevelEnabled: false });
+  const pos = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + HALF_W) / (2 * HALF_W), (pos.getY(i) + HALF_H) / (2 * HALF_H));
+  const color = riskColor(RISK[f.id]);
+  const mesh = new Mesh(geo, [topMaterial(color), wallMaterial(color)]);
+  mesh.castShadow = mesh.receiveShadow = true;
+  const lg = new BufferGeometry(); lg.setAttribute('position', new Float32BufferAttribute(edge, 3));
+  const line = new LineSegments(lg, new LineBasicMaterial({ color: '#000', transparent: true, opacity: .5 }));
+  mesh.add(line);
+  mesh.scale.z = BASE;
+  mesh.userData = { id: f.id, name: f.properties.name, from: BASE, to: BASE, line };
+  scene.add(mesh); countries.push(mesh);
+}
+
+/* 7. RISE: animate every country to its height */
+let rise = 1, riseStart = 0, riseTime = 1;
+function setHeights(ms) {
+  countries.forEach(m => { m.userData.from = m.scale.z; m.userData.to = heightOf(m.userData.id); });
+  bandHeight.value = MODES[mode].band * MODES[mode].perUnit;
+  rise = 0; riseStart = performance.now(); riseTime = calm ? 1 : ms;
+}
+
+/* 8. CAMERA */
+let settle = 0, flight = null, drifting = !calm, touring = null, dirty = true;
+function view(x, y, z, dist, tilt, turn) {     // tilt from straight down, turn from north (radians)
+  const t = new Vector3(x, y, z);
+  return { t, p: new Vector3(x + dist * Math.sin(tilt) * Math.sin(turn), y - dist * Math.sin(tilt) * Math.cos(turn), z + dist * Math.cos(tilt)) };
+}
+const homeView = () => phone() ? view(24, 8, 0, 235, .72, -.1) : view(2, 2, 0, 196, .8, -.12);
+function fly(v, ms) {
+  if (calm) ms = 1;
+  flight = { p0: camera.position.clone(), t0: controls.target.clone(), ...v, start: performance.now(), ms };
+}
+function flyTo(c, i = 0, ms = 1900) {
+  const [x, y] = toMap(c.lon, c.lat), h = heightOf(c.iso[0]);
+  const wide = c.iso.length > 1;
+  fly(view(x, y, h * .6, (phone() ? 78 : 56) + (wide ? 18 : 0), .92, (i % 2 ? .5 : -.55)), ms);
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // slide the picture out from behind the panel
+  if (phone()) camera.setViewOffset(w, h, 0, h * .12, w, h); else camera.setViewOffset(w, h, -175, 0, w, h);
+  camera.updateProjectionMatrix(); dirty = true;
+}
+
+/* 9. LIST AND LABELS */
+let selected = null;
+const rows = CRISES.map(c => {
+  const li = document.createElement('li');
+  const col = riskColor(Math.max(...c.iso.map(i => RISK[i])));
+  li.innerHTML = `<button aria-expanded="false"><b>${c.name}</b><span class="val"></span><span class="bar" style="background:${col}"></span></button>
+    <div class="more">${c.drivers}. ${c.need.toFixed(1)} million people in need${c.iso.length > 1 ? ' across the three countries combined' : ''}, and ${c.funded}% of the UN appeal was funded.</div>`;
+  li.firstChild.onclick = () => { stopTour(); select(selected === c ? null : c); };
+  const label = document.createElement('div');
+  label.innerHTML = `<strong></strong>${c.name}`;
+  $('labels').append(label);
+  return { c, li, label, w: 0 };
+});
+function ranked() { return [...rows].sort((a, b) => MODES[mode].value(b.c) - MODES[mode].value(a.c)); }
+function refresh() {
+  const M = MODES[mode], order = ranked(), max = M.value(order[0].c);
+  order.forEach(r => {
+    const v = M.value(r.c);
+    r.li.querySelector('.val').textContent = r.label.firstChild.textContent = M.text(v);
+    r.li.querySelector('.bar').style.transform = `scaleX(${v / max})`;
+    $('list').append(r.li);
+  });
+  $('key').textContent = M.key;
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+}
+function select(c, i = 0, ms) {
+  selected = c; drifting = false; dirty = true;
+  rows.forEach(r => {
+    const on = r.c === c;
+    r.li.classList.toggle('on', on);
+    r.li.firstChild.setAttribute('aria-expanded', on);
+    if (on) { const L = $('list'); L.scrollTo({ top: r.li.offsetTop - L.offsetTop - 30, behavior: calm ? 'auto' : 'smooth' }); }
+  });
+  if (c) flyTo(c, i, ms); else fly(homeView(), 1500);
+}
+const v3 = new Vector3(), eye = new Raycaster();
+let checked = 0;
+function hideCovered(now) {                    // a label is off when a mountain stands in front of it
+  if (now - checked < 200) return; checked = now;
+  for (const r of rows) {
+    const [x, y] = toMap(r.c.lon, r.c.lat), m = countries.find(m => m.userData.id === r.c.iso[0]);
+    v3.set(x, y, m.scale.z + .25);
+    const d = v3.distanceTo(camera.position);
+    eye.set(camera.position, v3.sub(camera.position).normalize()); eye.far = d - .5;
+    r.covered = eye.intersectObjects(countries, false).length > 0;
+  }
+}
+function placeLabels() {
+  const taken = [];
+  const order = ranked(); if (selected) order.sort((a, b) => (b.c === selected) - (a.c === selected));
+  for (const r of order) {
+    const m = countries.find(m => m.userData.id === r.c.iso[0]); if (!m) continue;
+    const [x, y] = toMap(r.c.lon, r.c.lat);
+    v3.set(x, y, m.scale.z + .3).project(camera);
+    const sx = (v3.x + 1) / 2 * innerWidth, sy = (1 - v3.y) / 2 * innerHeight;
+    const w = (r.w ||= r.label.offsetWidth), box = [sx - w / 2 - 4, sy - 38, sx + w / 2 + 4, sy];
+    const clear = !r.covered && v3.z < 1 && !(sx > innerWidth - 270 && sy < 110 && !phone()) && sx - w / 2 > (phone() ? 4 : 356) && sx < innerWidth - 10 && sy > (phone() ? 195 : 40) && sy < innerHeight * (phone() ? .5 : 1)
+      && !taken.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
+    if (clear) taken.push(box);
+    r.label.style.opacity = clear ? 1 : 0;
+    r.label.style.transform = `translate(${sx - w / 2}px, ${sy - 38}px)`;
+  }
+}
+
+/* 10. FLYOVER: visit the eight tallest crises, then pull back */
+function stopTour() { clearTimeout(touring); touring = null; $('tour').textContent = 'Play flyover'; }
+function tour(i = 0) {
+  const stops = ranked().slice(0, 8);
+  if (i >= stops.length) { stopTour(); return select(null); }
+  $('tour').textContent = 'Stop';
+  select(stops[i].c, i, 2100);
+  touring = setTimeout(() => tour(i + 1), 3600);
+}
+$('tour').onclick = () => { if (touring) stopTour(); else tour(); };
+$('home').onclick = () => { stopTour(); select(null); };
+$('modes').onclick = e => { const m = e.target.dataset.mode; if (!m || m === mode) return; mode = m; rows.forEach(r => r.w = 0); refresh(); setHeights(1100); };
+controls.addEventListener('start', () => { flight = null; drifting = false; stopTour(); });
+controls.addEventListener('change', () => dirty = true);
+addEventListener('resize', resize);
+addEventListener('keydown', e => { if (e.key === 'Escape') { stopTour(); select(null); } });
+
+/* 11. HOVER AND CLICK ON THE MAP */
+const ray = new Raycaster(), mouse = new Vector2();
+let hovered = null, moved = null, down = null;
+function pick(e) {
+  mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
+  ray.setFromCamera(mouse, camera);
+  return ray.intersectObjects(countries, false)[0]?.object || null;
+}
+function hover(m, e) {
+  if (m !== hovered) {
+    if (hovered) hovered.userData.line.material.color.set('#000'), hovered.userData.line.material.opacity = .5;
+    if (m) m.userData.line.material.color.set('#fff'), m.userData.line.material.opacity = 1;
+    hovered = m; dirty = true;
+  }
+  const tip = $('tip'); tip.hidden = !m; if (!m) return;
+  const { id, name } = m.userData, c = crisisOf[id];
+  tip.innerHTML = `<b>${name}</b>${RISK[id] === undefined ? 'No risk score' : `Risk score ${RISK[id].toFixed(1)} out of 10`}${c ? `<br>${c.need.toFixed(1)} million in need${c.iso.length > 1 ? ' (three countries combined)' : ''}` : ''}`;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+  tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + 'px';
+}
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons) moved = e; });
+canvas.addEventListener('pointerleave', () => { moved = null; hover(null); });
+canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; hover(null); });
+canvas.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const m = pick(e), c = m && crisisOf[m.userData.id];
+  if (c) select(c); else hover(m, e);
+});
+
+/* 12. LOOP: only redraw when something changed */
+const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (rise < 1) {
+    rise = Math.min(1, Math.max(0, now - riseStart) / riseTime);
+    const k = 1 - (1 - rise) ** 4;
+    countries.forEach(m => m.scale.z = m.userData.from + (m.userData.to - m.userData.from) * k);
+    dirty = true; renderer.shadowMap.needsUpdate = true;
+  }
+  if (flight) {
+    const t = Math.min(1, Math.max(0, now - flight.start) / flight.ms), k = ease(t);
+    camera.position.lerpVectors(flight.p0, flight.p, k);
+    camera.position.z += Math.sin(Math.PI * k) * flight.p0.distanceTo(flight.p) * .12;
+    controls.target.lerpVectors(flight.t0, flight.t, k);
+    if (t === 1) flight = null;
+    dirty = true;
+  } else if (drifting || touring) {
+    const a = drifting ? Math.cos(now / 5000) * .00035 : .0011;   // slow swing so the relief reads as 3D
+    const d = camera.position.clone().sub(controls.target).applyAxisAngle(camera.up, a);
+    camera.position.copy(controls.target).add(d); dirty = true;
+  }
+  controls.update();
+  if (moved) { hover(pick(moved), moved); moved = null; }
+  if (!dirty) { if (settle && now - settle > 220) { settle = 0; hideCovered(now); placeLabels(); } return; }
+  settle = now;
+  dirty = false;
+  renderer.render(scene, camera);
+  hideCovered(now); placeLabels();
+  $('needle').style.transform = `rotate(${controls.getAzimuthalAngle()}rad)`;
+}
+
+/* START */
+renderer.shadowMap.autoUpdate = false;
+resize(); refresh();
+{ const v = homeView(); camera.position.copy(v.p); controls.target.copy(v.t); controls.update(); }
+fetch('assets/countries.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(topo => {
+  feature(topo, topo.objects.countries).features.forEach(build);
+  setHeights(2600);
+  requestAnimationFrame(frame);
+}).catch(err => { console.error(err); $('key').textContent = 'The country borders did not load. Refresh the page to try again.'; });
