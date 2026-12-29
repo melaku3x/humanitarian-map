@@ -22,8 +22,8 @@ CRISES.forEach(c => c.iso.forEach(id => crisisOf[id] = c));
 const MODES = {
   need: { value: c => c.need, country: id => crisisOf[id]?.need, perUnit: .36, band: 5, text: v => v.toFixed(1) + 'M',
     key: 'Taller means more people in need. Each line on a cliff is 5 million people.' },
-  gap: { value: c => 100 - c.funded, country: id => crisisOf[id] && 100 - crisisOf[id].funded, perUnit: .085, band: 20, text: v => v + '%',
-    key: 'Taller means more of the UN appeal went unpaid. Each line on a cliff is 20%.' },
+  gap: { value: c => c.funded === null ? null : 100 - c.funded, country: id => crisisOf[id] && MODES.gap.value(crisisOf[id]), perUnit: .085, band: 20, text: v => Math.round(v) + '%',
+    key: 'Taller means more of the 2026 UN appeal went unpaid. Each line on a cliff is 20%.' },
   risk: { value: c => Math.max(...c.iso.map(i => RISK[i])), country: id => RISK[id], perUnit: .75, band: 2, text: v => v.toFixed(1),
     key: 'Taller means a higher INFORM risk score, out of 10. Each line on a cliff is 2 points.' }
 };
@@ -150,8 +150,7 @@ function fly(v, ms) {
 }
 function flyTo(c, i = 0, ms = 1900) {
   const [x, y] = toMap(c.lon, c.lat), h = heightOf(c.iso[0]);
-  const wide = c.iso.length > 1;
-  fly(view(x, y, h * .6, (phone() ? 78 : 56) + (wide ? 18 : 0), .92, (i % 2 ? .5 : -.55)), ms);
+  fly(view(x, y, h * .6, (phone() ? 78 : 56), .92, (i % 2 ? .5 : -.55)), ms);
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -169,19 +168,20 @@ const rows = CRISES.map(c => {
   const li = document.createElement('li');
   const col = riskColor(Math.max(...c.iso.map(i => RISK[i])));
   li.innerHTML = `<button aria-expanded="false"><b>${c.name}</b><span class="val"></span><span class="bar" style="background:${col}"></span></button>
-    <div class="more">${c.drivers}. ${c.need.toFixed(1)} million people in need${c.iso.length > 1 ? ' across the three countries combined' : ''}, and ${c.funded}% of the UN appeal was funded.</div>`;
+    <div class="more">${c.drivers}. ${c.need.toFixed(1)} million people in need.${c.funded === null ? '' : ` The 2026 UN appeal was ${Math.round(c.funded)}% funded.`}${c.note ? ' ' + c.note : ''}</div>`;
   li.firstChild.onclick = () => { stopTour(); select(selected === c ? null : c); };
   const label = document.createElement('div');
   label.innerHTML = `<strong></strong>${c.name}`;
   $('labels').append(label);
   return { c, li, label, w: 0 };
 });
-function ranked() { return [...rows].sort((a, b) => MODES[mode].value(b.c) - MODES[mode].value(a.c)); }
+function ranked() { return rows.filter(r => MODES[mode].value(r.c) !== null).sort((a, b) => MODES[mode].value(b.c) - MODES[mode].value(a.c)); }
 function refresh() {
   const M = MODES[mode], order = ranked(), max = M.value(order[0].c);
+  rows.forEach(r => { const off = !order.includes(r); r.li.hidden = off; if (off) r.label.style.opacity = 0; });   // no data in this view
   order.forEach(r => {
     const v = M.value(r.c);
-    r.li.querySelector('.val').textContent = r.label.firstChild.textContent = M.text(v);
+    r.li.querySelector('.val').textContent = r.label.firstChild.textContent = M.text(v) + (mode === 'need' && r.c.estimate ? ' est.' : '');
     r.li.querySelector('.bar').style.transform = `scaleX(${v / max})`;
     $('list').append(r.li);
   });
@@ -260,7 +260,7 @@ function hover(m, e) {
   }
   const tip = $('tip'); tip.hidden = !m; if (!m) return;
   const { id, name } = m.userData, c = crisisOf[id];
-  tip.innerHTML = `<b>${name}</b>${RISK[id] === undefined ? 'No risk score' : `Risk score ${RISK[id].toFixed(1)} out of 10`}${c ? `<br>${c.need.toFixed(1)} million in need${c.iso.length > 1 ? ' (three countries combined)' : ''}` : ''}`;
+  tip.innerHTML = `<b>${name}</b>${RISK[id] === undefined ? 'No risk score' : `Risk score ${RISK[id].toFixed(1)} out of 10`}${c ? `<br>${c.need.toFixed(1)} million in need${c.estimate ? ' (estimate)' : ''}` : ''}`;
   tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
   tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + 'px';
 }

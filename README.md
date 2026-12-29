@@ -30,12 +30,18 @@ The lines on the cliffs work like a ruler. In the people in need view, each line
 
 ## Data
 
-- INFORM Risk Index 2024, European Commission Joint Research Centre
-- UN OCHA Global Humanitarian Overview 2025
-- UNHCR and ACAPS
+- People in need: UN OCHA Global Humanitarian Overview 2027 (December 2026)
+- Funding: UN Financial Tracking Service, 2026 appeals, as of December 29, 2026
+- Risk scores: INFORM Risk Index Mid 2026, European Commission Joint Research Centre
 - Borders and shaded relief: Natural Earth
 
-The numbers are approximate and typed in by hand, not a live feed. Niger, Mali and Chad share one combined figure.
+The map covers the 21 countries with a full UN response plan for 2027, plus Ethiopia and Lebanon. A few things to know:
+
+- Ethiopia: the UN hasn't published a total in almost two years, so I used an estimate from Sida, Sweden's aid agency.
+- Lebanon: the number is from the UN's June to August 2026 emergency appeal.
+- Syria: the UN is still using its 2026 number.
+
+The numbers are typed in by hand in `data.js`, not a live feed.
 
 ## License
 
