@@ -27,7 +27,7 @@ const MODES = {
   need: { value: c => c.need, country: id => crisisOf[id]?.need, perUnit: .36, band: 5, text: v => v.toFixed(1) + 'M',
     title: 'People in need', short: 'Need', key: 'Each cliff line = 5 million people. Striped top = estimate.' },
   share: { value: needShare, country: id => needShare(crisisOf[id]), perUnit: .14, band: 10, text: v => v.toFixed(1) + '%',
-    title: 'Need as a share of population', short: 'Need / pop.', key: 'Need ÷ projected population. Each cliff line = 10 percentage points. Striped top = estimate.' },
+    title: 'Need as a share of population', short: '% of population', key: 'Need ÷ projected population. Each cliff line = 10 percentage points. Striped top = estimate.' },
   gap: { value: c => c.funded === null ? null : 100 - c.funded, country: id => crisisOf[id] && MODES.gap.value(crisisOf[id]), perUnit: .085, band: 20, text: v => Math.round(v) + '%',
     title: '2026 funding gap', short: 'Gap', key: 'Each cliff line = 20 percentage points of the appeal not funded.' },
   risk: { value: c => Math.max(...c.iso.map(i => RISK[i])), country: id => RISK[id], perUnit: .75, band: 2, text: v => v.toFixed(1),
@@ -222,16 +222,21 @@ const rows = CRISES.map(c => {
   li.firstChild.onclick = () => { stopTour(); select(selected === c ? null : c); };
   const label = document.createElement('div');
   label.innerHTML = `<strong></strong>${c.name}`;
+  // Small adjacent polygons need an explicit anchor rather than floating text.
+  const callout = ['PSE', 'LBN'].includes(c.iso[0]);
+  const leader = callout ? document.createElement('i') : null;
+  if (leader) { leader.className = 'label-leader'; $('labels').append(leader); }
   $('labels').append(label);
-  return { c, li, label, w: 0 };
+  return { c, li, label, leader, w: 0 };
 });
 function ranked() { return rows.filter(r => MODES[mode].value(r.c) !== null).sort((a, b) => MODES[mode].value(b.c) - MODES[mode].value(a.c)); }
 function refresh() {
   const M = MODES[mode], order = ranked(), max = M.value(order[0]?.c) || 1;
-  rows.forEach(r => { const off = !order.includes(r); r.li.hidden = off; if (off) r.label.style.opacity = 0; });   // no data in this view
+  rows.forEach(r => { const off = !order.includes(r); r.li.hidden = off; if (off) { r.label.style.opacity = 0; if (r.leader) r.leader.style.opacity = 0; } });   // no data in this view
   order.forEach(r => {
     const v = M.value(r.c);
     r.li.querySelector('.val').textContent = r.label.firstChild.textContent = M.text(v) + ((mode === 'need' || mode === 'share') && r.c.estimate ? ' est.' : '');
+    r.w = 0;
     r.li.querySelector('.bar').style.transform = `scaleX(${v / max})`;
     $('list').append(r.li);
   });
@@ -280,10 +285,13 @@ function hideCovered(now) {                    // a label is off when a mountain
   for (const r of rows) {
     const [x, y] = toMap(r.c.lon, r.c.lat), m = countries.find(m => m.userData.id === r.c.iso[0]);
     if (!m) continue;
-    v3.set(x, y, m.scale.z + .25);
+    v3.set(x, y, m.scale.z + (r.leader ? 0 : .25));
     const d = v3.distanceTo(camera.position);
-    eye.set(camera.position, v3.sub(camera.position).normalize()); eye.far = d - .5;
-    r.covered = eye.intersectObjects(countries, false).length > 0;
+    eye.set(camera.position, v3.sub(camera.position).normalize());
+    eye.far = r.leader ? d + .15 : d - .5;
+    const hits = eye.intersectObjects(countries, false);
+    // For the small-country callout, verify that its anchor is on that mesh.
+    r.covered = r.leader ? hits[0]?.object !== m : hits.length > 0;
   }
 }
 function placeLabels() {
@@ -296,15 +304,36 @@ function placeLabels() {
   for (const r of order) {
     const m = countries.find(m => m.userData.id === r.c.iso[0]); if (!m) continue;
     const [x, y] = toMap(r.c.lon, r.c.lat);
-    v3.set(x, y, m.scale.z + .3).project(camera);
+    v3.set(x, y, m.scale.z + (r.leader ? 0 : .3)).project(camera);
     const sx = (v3.x + 1) / 2 * viewport.width, sy = (1 - v3.y) / 2 * viewport.height;
-    const w = (r.w ||= r.label.offsetWidth), box = [sx - w / 2 - 4, sy - 38, sx + w / 2 + 4, sy];
-    const clear = !r.covered && v3.z > -1 && v3.z < 1 && box[0] > 4 && box[2] < viewport.width - 5 && box[1] > 4 && sy < viewport.height - 4
-      && !blocked.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])
-      && !taken.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
-    if (clear) taken.push(box);
-    r.label.style.opacity = clear ? 1 : 0;
-    r.label.style.transform = `translate(${sx - w / 2}px, ${sy - 38}px)`;
+    const w = (r.w ||= r.label.offsetWidth), h = r.label.offsetHeight;
+    const fits = box => box[0] > 4 && box[2] < viewport.width - 5 && box[1] > 4 && box[3] < viewport.height - 4
+      && ![...blocked,...taken].some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
+    // The text is offset from Gaza and West Bank / Lebanon; the leader points to
+    // the correct country top. Hide it if that top is occluded or offscreen.
+    const left = [sx-w-20,sy-h-10], right = [sx+20,sy-h-10];
+    const candidates = r.leader
+      ? (r.c.iso[0] === 'PSE' ? [left,right] : [right,left])
+      : [[sx-w/2,sy-h-6]];
+    let placement = null;
+    if (!r.covered && v3.z > -1 && v3.z < 1 && sx > 0 && sx < viewport.width && sy > 0 && sy < viewport.height && (!r.leader || (rise >= 1 && !flight && checked))) {
+      for (const [px,py] of candidates) {
+        const box = [px-4,py-4,px+w+4,py+h+4];
+        if (fits(box)) { placement = [px,py]; taken.push(box); break; }
+      }
+    }
+    r.label.style.opacity = placement ? 1 : 0;
+    if (r.leader) r.leader.style.opacity = 0;
+    if (!placement) continue;
+    const [px,py] = placement;
+    r.label.style.transform = `translate(${px}px, ${py}px)`;
+    if (r.leader) {
+      const ex = Math.max(px,Math.min(px+w,sx)), ey = py+h;
+      const dx = ex-sx, dy = ey-sy;
+      r.leader.style.width = `${Math.hypot(dx,dy)}px`;
+      r.leader.style.transform = `translate(${sx}px,${sy}px) rotate(${Math.atan2(dy,dx)}rad)`;
+      r.leader.style.opacity = '.85';
+    }
   }
 }
 
