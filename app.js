@@ -5,6 +5,7 @@ import {
   OrbitControls, geoEqualEarth, geoPath, feature
 } from './lib/vendor.js';
 import { RISK, CRISES } from './data.js';
+import { needShare } from './population.js';
 import { initializeUI, showProfile } from './ui.js';
 
 const $ = id => document.getElementById(id);
@@ -18,13 +19,15 @@ const STEPS = [[0, '#23566b'], [2, '#2f7a80'], [3, '#5fa287'], [4, '#b3b867'], [
 const riskColor = s => s === undefined ? '#3d4446' : STEPS.findLast(([min]) => s >= min)[1];
 $('ramp').innerHTML = STEPS.map(([n, c], i) => `<i style="background:${c};width:${((STEPS[i+1]?.[0] ?? 10)-n)*10}%" data-n="${n}"></i>`).join('');
 
-/* 2. HEIGHTS: the three things a country's height can show.
+/* 2. HEIGHTS: the four things a country's height can show.
       perUnit = map units of height for one unit of data, band = data gap between lines on the walls */
 const crisisOf = {};
 CRISES.forEach(c => c.iso.forEach(id => crisisOf[id] = c));
 const MODES = {
   need: { value: c => c.need, country: id => crisisOf[id]?.need, perUnit: .36, band: 5, text: v => v.toFixed(1) + 'M',
-    title: 'People in need', short: 'Need', key: 'Each cliff line = 5 million people. Stripes indicate an estimate.' },
+    title: 'People in need', short: 'Need', key: 'Each cliff line = 5 million people. Striped top = estimate.' },
+  share: { value: needShare, country: id => needShare(crisisOf[id]), perUnit: .14, band: 10, text: v => v.toFixed(1) + '%',
+    title: 'Need as a share of population', short: 'Need / pop.', key: 'Need ÷ projected population. Each cliff line = 10 percentage points. Striped top = estimate.' },
   gap: { value: c => c.funded === null ? null : 100 - c.funded, country: id => crisisOf[id] && MODES.gap.value(crisisOf[id]), perUnit: .085, band: 20, text: v => Math.round(v) + '%',
     title: '2026 funding gap', short: 'Gap', key: 'Each cliff line = 20 percentage points of the appeal not funded.' },
   risk: { value: c => Math.max(...c.iso.map(i => RISK[i])), country: id => RISK[id], perUnit: .75, band: 2, text: v => v.toFixed(1),
@@ -169,7 +172,7 @@ let rise = 1, riseStart = 0, riseTime = 1;
 function setHeights(ms) {
   countries.forEach(m => { m.userData.from = m.scale.z; m.userData.to = heightOf(m.userData.id); });
   bandHeight.value = MODES[mode].band * MODES[mode].perUnit;
-  estimateEnabled.value = mode === 'need' ? 1 : 0;
+  estimateEnabled.value = mode === 'need' || mode === 'share' ? 1 : 0;
   rise = 0; riseStart = performance.now(); riseTime = calm ? 1 : ms;
 }
 
@@ -228,7 +231,7 @@ function refresh() {
   rows.forEach(r => { const off = !order.includes(r); r.li.hidden = off; if (off) r.label.style.opacity = 0; });   // no data in this view
   order.forEach(r => {
     const v = M.value(r.c);
-    r.li.querySelector('.val').textContent = r.label.firstChild.textContent = M.text(v) + (mode === 'need' && r.c.estimate ? ' est.' : '');
+    r.li.querySelector('.val').textContent = r.label.firstChild.textContent = M.text(v) + ((mode === 'need' || mode === 'share') && r.c.estimate ? ' est.' : '');
     r.li.querySelector('.bar').style.transform = `scaleX(${v / max})`;
     $('list').append(r.li);
   });
@@ -359,7 +362,18 @@ function updateOutline(m) {
   mat.color.set(m === hovered ? '#fff' : active ? '#f1d6ac' : '#000');
   mat.opacity = (m === hovered || active) ? 1 : .5;
 }
+// Raycasting is only valid over the actual map, not over its interactive overlays.
+// elementFromPoint also checks the physical pointer position during pointer capture.
+function overMap(e) {
+  return !!e && !document.querySelector('dialog[open]') &&
+    document.elementFromPoint(e.clientX, e.clientY) === canvas;
+}
+function clearHover() {
+  moved = null;
+  hover(null);
+}
 function hover(m, e) {
+  if (m && !overMap(e)) m = null;
   if (m !== hovered) {
     const previous = hovered;
     hovered = m;
@@ -370,22 +384,40 @@ function hover(m, e) {
   const tip = $('tip'); tip.hidden = !m; if (!m) return;
   const { id, name } = m.userData, c = crisisOf[id];
   tip.innerHTML = `<b>${name}</b>${RISK[id] === undefined ? 'No risk score' : `Risk score ${RISK[id].toFixed(1)} out of 10`}${c ? `<br>${c.need.toFixed(1)} million in need${c.estimate ? ' (estimate)' : ''}` : ''}`;
-  const rect = stage.getBoundingClientRect();
-  tip.style.left = Math.max(4,Math.min(e.clientX-rect.left + 14, rect.width - tip.offsetWidth - 8)) + 'px';
-  tip.style.top = Math.max(8, e.clientY-rect.top - tip.offsetHeight - 12) + 'px';
+  const rect = stage.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  const blocked = ['.dock', '.map-controls', '#legend'].map(selector => document.querySelector(selector).getBoundingClientRect())
+    .filter(b => b.width && b.height)
+    .map(b => [b.left-rect.left-5, b.top-rect.top-5, b.right-rect.left+5, b.bottom-rect.top+5]);
+  const candidates = [[x+14,y-h-12],[x-w-14,y-h-12],[x+14,y+12],[x-w-14,y+12]];
+  const position = candidates.map(([a,b]) => [Math.max(4,Math.min(a, rect.width-w-4)),Math.max(4,Math.min(b, rect.height-h-4))])
+    .find(([a,b]) => !blocked.some(r => a < r[2] && a+w > r[0] && b < r[3] && b+h > r[1]));
+  if (!position) { tip.hidden = true; return; }
+  tip.style.left = position[0] + 'px';
+  tip.style.top = position[1] + 'px';
 }
-canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons) moved = e; });
-canvas.addEventListener('pointerleave', () => { moved = null; hover(null); });
-canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; hover(null); });
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse' && !e.buttons && overMap(e)) moved = e;
+  else clearHover();
+});
+canvas.addEventListener('pointerleave', clearHover);
+document.addEventListener('pointermove', e => { if (!overMap(e)) clearHover(); }, {capture:true,passive:true});
+document.addEventListener('pointerdown', clearHover, {capture:true,passive:true});
+document.addEventListener('focusin', e => { if (e.target !== canvas) clearHover(); });
+window.addEventListener('blur', clearHover);
+canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; clearHover(); });
+canvas.addEventListener('pointercancel', () => { down = null; clearHover(); });
 canvas.addEventListener('pointerup', e => {
-  if (e.button !== 0 || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const start = down;
+  down = null;
+  if (e.button !== 0 || !start || !overMap(e) || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 6) return;
   const m = pick(e), c = m && crisisOf[m.userData.id];
   if (c) { stopTour(); select(c); }
   else if (m) {
     stopTour();
     const {id,name,center} = m.userData;
     select({name,iso:[id],mapPoint:center,untracked:true});
-  } else hover(m, e);
+  } else clearHover();
 });
 
 /* 12. LOOP: only redraw when something changed */
@@ -411,7 +443,7 @@ function frame(now) {
     camera.position.copy(controls.target).add(d); dirty = true;
   }
   controls.update();
-  if (moved) { hover(pick(moved), moved); moved = null; }
+  if (moved) { const e = moved; moved = null; hover(overMap(e) ? pick(e) : null, e); }
   if (!dirty) { if (settle && now - settle > 280) { settle = 0; hideCovered(now); placeLabels(); } return; }
   settle = now;
   dirty = false;

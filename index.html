@@ -34,8 +34,8 @@
       <div id="legend">
         <strong>INFORM risk score</strong>
         <div id="ramp"></div>
-        <div class="legend-foot"><span>Lower risk</span><span>Higher risk</span><span class="unknown"><i></i>No data</span></div>
-        <button class="snapshot" data-open-data>Updated Dec 2026 · curated data</button>
+        <div class="legend-foot"><span>Lower risk</span><span>Higher risk</span></div>
+        <div class="legend-meta"><button class="snapshot" data-open-data>Updated Dec 2026 · not live</button><span class="unknown"><i></i>No data</span></div>
       </div>
       <div id="map-loading" role="status" class="map-loading"><span class="loading-ring"></span> Loading geographic data…</div>
     </div>
@@ -47,7 +47,8 @@
       <p class="intro">About <strong>234 million people</strong> will need humanitarian aid in 2027. The UN requested $35 billion in 2026 and received less than half.</p>
     </header>
     <div id="modes" role="group" aria-label="Country height indicator">
-      <button data-mode="need" aria-pressed="true">People in need</button>
+      <button data-mode="need" aria-pressed="true" aria-label="People in need" title="Total people in need">Need</button>
+      <button data-mode="share" aria-pressed="false" aria-label="Share of population" title="People in need divided by projected population">Need / pop.</button>
       <button data-mode="gap" aria-pressed="false">Funding gap</button>
       <button data-mode="risk" aria-pressed="false">Risk score</button>
     </div>
@@ -73,20 +74,21 @@
 </main>
 
 <dialog id="countries-dialog" aria-labelledby="countries-title">
-  <div class="dialog-head"><div><h2 id="countries-title">Tracked crises</h2><p>Needs, funding and risk in the curated snapshot.</p></div><button class="icon-btn" data-close aria-label="Close country table">×</button></div>
+  <div class="dialog-head"><div><h2 id="countries-title">Tracked crises</h2><p>Numbers from December 2026.</p></div><button class="icon-btn" data-close aria-label="Close country table">×</button></div>
   <div class="dialog-controls"><input type="search" id="table-search" placeholder="Search countries…" aria-label="Search countries"><button id="export" class="outline-btn">Download CSV ↓</button></div>
-  <div class="table-scroll"><table><thead><tr><th>Country</th><th>People in need</th><th>2026 funded</th><th>Risk / 10</th><th></th></tr></thead><tbody id="country-table"></tbody></table></div>
-  <p class="dialog-foot">Not available is not zero. * Earlier figures or estimates; see country profile for context.</p>
+  <div class="table-scroll"><table><thead><tr><th>Country</th><th>People in need</th><th>Need / pop.</th><th>2026 funded</th><th>Risk / 10</th></tr></thead><tbody id="country-table"></tbody></table></div>
+  <p class="dialog-foot">— means no data. * Earlier figures or estimates; select a country for details.</p>
 </dialog>
 <dialog id="data-dialog" aria-labelledby="data-title">
-  <div class="dialog-head"><div><h2 id="data-title">Sources &amp; methodology</h2><p>Updated December 2026 · manually curated snapshot</p></div><button class="icon-btn" data-close aria-label="Close sources">×</button></div>
+  <div class="dialog-head"><div><h2 id="data-title">Sources &amp; methodology</h2><p>Updated December 2026 · not live</p></div><button class="icon-btn" data-close aria-label="Close sources">×</button></div>
   <div class="data-content">
-    <p>The snapshot contains <strong id="crisis-count">—</strong> curated crisis profiles and <strong id="risk-count">—</strong> INFORM risk records. The values are maintained manually in <code>data.js</code>, not a live feed, and have not been independently revalidated in this redesign.</p>
+    <p>The snapshot contains <strong id="crisis-count">—</strong> crisis profiles and <strong id="risk-count">—</strong> INFORM risk records. The values are maintained manually in <code>data.js</code>, not a live feed, and still need comparison with the original publications.</p>
     <div class="source-entry"><h3>Humanitarian needs</h3><p>UN OCHA Global Humanitarian Overview 2027, December 2026; Ethiopia estimate from Sida (2026), shown with diagonal stripes in the people-in-need view; Syria retains its 2026 figure; Lebanon uses the June–August 2026 emergency appeal.</p><a href="https://humanitarianaction.info/" target="_blank" rel="noopener noreferrer">Humanitarian Action ↗</a> <a href="https://www.sida.se/" target="_blank" rel="noopener noreferrer">Sida ↗</a></div>
+    <div class="source-entry"><h3>Population</h3><p>Need / pop. divides the number in need by the UN's projected population on July 1 (World Population Prospects 2024, medium scenario). Uses 2027 projections for the 2027 outlook, and 2026 for Ethiopia, Syria and Lebanon. This is a relative burden proxy, not a measured share of residents: displaced people and differences in reporting coverage can affect the ratio.</p><a href="https://population.un.org/wpp/" target="_blank" rel="noopener noreferrer">UN population projections ↗</a> <a href="https://github.com/datasets/world-population-prospects/blob/fa90dc98bf2a8f253d2a3249b4c9e349d09d4b0e/data/population-indicators.csv" target="_blank" rel="noopener noreferrer">Population data used ↗</a></div>
     <div class="source-entry"><h3>Appeal funding</h3><p>UN Financial Tracking Service, December 29, 2026. Funding gap is the percentage of the appeal not received (100 minus percent funded), not a dollar amount. Ethiopia has no appeal figure.</p><a href="https://fts.unocha.org/" target="_blank" rel="noopener noreferrer">Financial Tracking Service ↗</a></div>
     <div class="source-entry"><h3>INFORM risk</h3><p>European Commission Joint Research Centre, Mid-2026 release. Scores range from 0 to 10. Color shows risk in every height mode. The darkest neutral color indicates missing data.</p><a href="https://drmkc.jrc.ec.europa.eu/inform-index/" target="_blank" rel="noopener noreferrer">INFORM Risk ↗</a></div>
     <div class="source-entry"><h3>Geography and terrain</h3><p>Natural Earth country boundaries and shaded relief, joined by ISO3 code. Equal Earth preserves relative area. Extrusion is a thematic data encoding, not literal elevation. The horizontal lines on the sides represent scale intervals. Drag the map to rotate, scroll to zoom, or right-drag to pan. The Top view button reduces occlusion by switching to a near-overhead view. Perspective can still distort apparent area, and the base slab is a visual baseline, not an estimate of need.</p><a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth ↗</a></div>
-    <p class="caveat">Not all risk records have visible polygons at this map resolution. Absence of a crisis profile does not indicate absence of humanitarian needs. Estimates and reporting periods are not directly comparable without context. Absolute counts are not normalized by population. The map is country-level, not a map of individual crisis locations.</p>
+    <p class="caveat">Not all risk records have visible polygons at this map resolution. Absence of a crisis profile does not indicate absence of humanitarian needs. Estimates and reporting periods are not directly comparable without context. The map is country-level, not a map of individual crisis locations.</p>
   </div>
 </dialog>
 <script type="module" src="app.js"></script>
