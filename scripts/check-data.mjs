@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CRISES, RISK } from '../data.js';
 import { POPULATION, populationFor, needShare } from '../population.js';
+import { crisesCsv } from '../csv.js';
 const map = JSON.parse(readFileSync(new URL('../assets/countries.json', import.meta.url), 'utf8'));
 const ids = new Set(map.objects.countries.geometries.map(g => g.id));
 const valid = (value, max) => Number.isFinite(value) && value >= 0 && value <= max;
@@ -15,7 +16,7 @@ for (const c of CRISES) {
   assert(c.name && c.iso.length && Number.isFinite(c.need) && c.need >= 0, 'Invalid crisis record');
   const population = populationFor(c);
   assert(population && Number.isInteger(population.people) && population.people > 0, `Invalid population for ${c.name}`);
-  assert.equal(population.year, ['ETH','SYR','LBN'].includes(c.iso[0]) ? 2026 : 2027, `Population reporting-year mismatch for ${c.name}`);
+  assert.equal(population.year, ['ETH','LBN'].includes(c.iso[0]) ? 2026 : 2027, `Population reporting-year mismatch for ${c.name}`);
   assert(Number.isFinite(needShare(c)) && needShare(c) >= 0, `Invalid need/population ratio for ${c.name}`);
   assert(c.funded === null || valid(c.funded, 100), `Invalid funding for ${c.name}`);
   assert(valid(c.lat + 90, 180) && valid(c.lon + 180, 360), `Invalid coordinates for ${c.name}`);
@@ -38,4 +39,12 @@ console.log(`Population: ${Object.keys(POPULATION).length} matched reporting-yea
 console.log(`Funding: ${below} below 50%, ${above} at least 50%, ${missing} missing.`);
 console.log(`Risk records without corresponding polygon at this map resolution: ${unjoined.join(', ') || 'none'}.`);
 console.log(`Polygon IDs without corresponding risk score: ${[...ids].filter(iso => !Object.hasOwn(RISK, iso)).length}.`);
-console.log('Local consistency only; source figures still require verification.');
+console.log('Local consistency only; does not independently verify against external publications.');
+
+const csv = crisesCsv();
+assert(csv.startsWith('\ufeff'), 'CSV must include UTF-8 BOM for Excel');
+const csvRows = csv.trimEnd().split('\r\n');
+assert.equal(csvRows.length, CRISES.length + 1, 'CSV row count mismatch');
+assert(csvRows[0].includes('"need_is_estimate"'));
+assert(csvRows.find(row => row.startsWith('"Ethiopia","ETH",')).includes('"Mar 2026 estimate · Sida","yes"'));
+console.log('CSV: all 23 crisis rows; Ethiopia estimate flag and Excel UTF-8 encoding present.');

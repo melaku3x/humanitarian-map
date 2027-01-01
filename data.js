@@ -1,4 +1,5 @@
-// INFORM Risk Index, Mid 2026 release (0 to 10), keyed by ISO3 country code
+// INFORM Risk Index, Mid 2026 release (0 to 10), keyed by ISO3.
+// Transcribed from Geo-Parity; official JRC workbook comparison pending.
 export const RISK = {
   SGP: 0.7, LIE: 0.9, LUX: 1, DNK: 1.5, QAT: 1.5, SYC: 1.5, ISL: 1.6, MLT: 1.6,
   NZL: 1.6, BHR: 1.8, KNA: 1.8, BRB: 1.9, CHE: 1.9, CZE: 1.9, EST: 1.9, PRT: 1.9,
@@ -27,32 +28,32 @@ export const RISK = {
 };
 
 // need = millions of people in need (UN Global Humanitarian Overview 2027)
-// funded = % of the 2026 UN appeal received (UN Financial Tracking Service, Dec 29, 2026)
+// funded = % of the 2026 UN appeal received (UN Financial Tracking Service, Jan 1, 2027)
 export const CRISES = [
-  { name: "Sudan", iso: ['SDN'], lat: 15.5, lon: 30.5, need: 34.3, funded: 55.1, drivers: "Civil war, famine risk, mass displacement" },
-  { name: "DR Congo", iso: ['COD'], lat: -3, lon: 23.5, need: 22.3, funded: 59.3, drivers: "Conflict in the east, an Ebola outbreak, mass displacement" },
-  { name: "Yemen", iso: ['YEM'], lat: 15.6, lon: 47.5, need: 21.7, funded: 26.1, drivers: "Renewed fighting, hunger, displacement" },
+  { name: "Sudan", iso: ['SDN'], lat: 15.5, lon: 30.5, need: 34.3, funded: 56.2, drivers: "Civil war, famine risk, mass displacement" },
+  { name: "DR Congo", iso: ['COD'], lat: -3, lon: 23.5, need: 22.3, funded: 60.0, drivers: "Conflict in the east, an Ebola outbreak, mass displacement" },
+  { name: "Yemen", iso: ['YEM'], lat: 15.6, lon: 47.5, need: 21.7, funded: 26.4, drivers: "Renewed fighting, hunger, displacement" },
   { name: "Ethiopia", iso: ['ETH'], lat: 8.8, lon: 39.5, need: 19.3, funded: null, estimate: true, drivers: "Conflict in the north, drought, aid cuts",
-    note: "The UN hasn't published a total for Ethiopia in almost two years, so this is a 2026 estimate from Sida, Sweden's aid agency. There was no UN appeal to measure funding against." },
-  { name: "Afghanistan", iso: ['AFG'], lat: 33.9, lon: 66, need: 16.3, funded: 35.7, drivers: "Hunger, natural disasters, economic stress, people returning" },
-  { name: "Syria", iso: ['SYR'], lat: 35, lon: 38.5, need: 15.6, funded: 35.2, drivers: "Recovery after the war, displacement, poverty, drought",
-    note: "This is still the UN's 2026 figure. The 2027 update is pending." },
-  { name: "Myanmar", iso: ['MMR'], lat: 21.2, lon: 96.2, need: 14.8, funded: 58.2, drivers: "Conflict, displacement, floods" },
-  { name: "South Sudan", iso: ['SSD'], lat: 7.4, lon: 30.2, need: 11.7, funded: 44.0, drivers: "Fighting, refugees from Sudan, drought, disease" },
-  { name: "Ukraine", iso: ['UKR'], lat: 49, lon: 31.4, need: 8.4, funded: 79.3, drivers: "Full-scale war, attacks on power and heating" },
-  { name: "Venezuela", iso: ['VEN'], lat: 7.2, lon: -66, need: 7.9, funded: 53.2, drivers: "June 2026 earthquakes, economic hardship" },
-  { name: "Colombia", iso: ['COL'], lat: 3.8, lon: -73, need: 7.8, funded: 53.2, drivers: "Armed conflict, displacement, an August 2026 earthquake" },
-  { name: "Haiti", iso: ['HTI'], lat: 18.9, lon: -72.4, need: 6.5, funded: 64.2, drivers: "Gang violence, displacement, hunger" },
-  { name: "Nigeria", iso: ['NGA'], lat: 9.6, lon: 8, need: 5.9, funded: 77.7, drivers: "Insurgency in the northeast, displacement, hunger" },
-  { name: "Somalia", iso: ['SOM'], lat: 4.5, lon: 45.8, need: 5.8, funded: 38.4, drivers: "Drought, floods, conflict, aid cuts" },
-  { name: "Chad", iso: ['TCD'], lat: 15.3, lon: 18.7, need: 5.4, funded: 48.2, drivers: "Refugees from Sudan, conflict around Lake Chad, hunger" },
-  { name: "Mali", iso: ['MLI'], lat: 17.5, lon: -2.5, need: 5.0, funded: 32.5, drivers: "Armed conflict, displacement" },
-  { name: "Gaza and West Bank", iso: ['PSE'], lat: 31.9, lon: 35.2, need: 3.8, funded: 39.8, drivers: "Hostilities in Gaza, violence and movement limits in the West Bank" },
-  { name: "Burkina Faso", iso: ['BFA'], lat: 12.3, lon: -1.7, need: 3.7, funded: 28.4, drivers: "Armed conflict, displacement" },
-  { name: "Niger", iso: ['NER'], lat: 17.4, lon: 9.4, need: 3.0, funded: 23.5, drivers: "Armed conflict, displacement, hunger" },
-  { name: "Mozambique", iso: ['MOZ'], lat: -16.5, lon: 37, need: 3.0, funded: 46.4, drivers: "Insurgency in Cabo Delgado, cyclones" },
-  { name: "Cameroon", iso: ['CMR'], lat: 5.6, lon: 12.7, need: 2.6, funded: 41.8, drivers: "Conflict in the west and Far North, displacement" },
-  { name: "Central African Republic", iso: ['CAF'], lat: 6.6, lon: 20.7, need: 1.9, funded: 63.6, drivers: "Armed conflict, displacement" },
-  { name: "Lebanon", iso: ['LBN'], lat: 33.9, lon: 35.8, need: 1.4, funded: 50.2, drivers: "Hostilities since March 2026, displacement",
-    note: "This is from the UN's emergency appeal for June to August 2026. There's no 2027 plan yet." }
+    note: "Sida's March 2026 report estimates 19.3 million people in need from unofficial partner reports. No comparable UN appeal funding figure is available." },
+  { name: "Afghanistan", iso: ['AFG'], lat: 33.9, lon: 66, need: 16.3, funded: 36.3, drivers: "Hunger, natural disasters, economic stress, people returning" },
+  { name: "Syria", iso: ['SYR'], lat: 35, lon: 38.5, need: 15.6, funded: 36.1, drivers: "Recovery after the war, displacement, poverty, drought",
+    note: "The UN's 2027 plan lists the same 15.6 million figure as its 2026 plan." },
+  { name: "Myanmar", iso: ['MMR'], lat: 21.2, lon: 96.2, need: 14.8, funded: 58.6, drivers: "Conflict, displacement, floods" },
+  { name: "South Sudan", iso: ['SSD'], lat: 7.4, lon: 30.2, need: 11.7, funded: 43.9, drivers: "Fighting, refugees from Sudan, drought, disease" },
+  { name: "Ukraine", iso: ['UKR'], lat: 49, lon: 31.4, need: 8.4, funded: 80.5, drivers: "Full-scale war, attacks on power and heating" },
+  { name: "Venezuela", iso: ['VEN'], lat: 7.2, lon: -66, need: 7.9, funded: 53.3, drivers: "June 2026 earthquakes, economic hardship" },
+  { name: "Colombia", iso: ['COL'], lat: 3.8, lon: -73, need: 7.8, funded: 53.1, drivers: "Armed conflict, displacement, an August 2026 earthquake" },
+  { name: "Haiti", iso: ['HTI'], lat: 18.9, lon: -72.4, need: 6.5, funded: 64.6, drivers: "Gang violence, displacement, hunger" },
+  { name: "Nigeria", iso: ['NGA'], lat: 9.6, lon: 8, need: 5.9, funded: 77.4, drivers: "Insurgency in the northeast, displacement, hunger" },
+  { name: "Somalia", iso: ['SOM'], lat: 4.5, lon: 45.8, need: 5.8, funded: 38.2, drivers: "Drought, floods, conflict, aid cuts" },
+  { name: "Chad", iso: ['TCD'], lat: 15.3, lon: 18.7, need: 5.4, funded: 48.3, drivers: "Refugees from Sudan, conflict around Lake Chad, hunger" },
+  { name: "Mali", iso: ['MLI'], lat: 17.5, lon: -2.5, need: 5.0, funded: 32.2, drivers: "Armed conflict, displacement" },
+  { name: "Gaza and West Bank", iso: ['PSE'], lat: 31.9, lon: 35.2, need: 3.8, funded: 40.6, drivers: "Hostilities in Gaza, violence and movement limits in the West Bank" },
+  { name: "Burkina Faso", iso: ['BFA'], lat: 12.3, lon: -1.7, need: 3.7, funded: 28.3, drivers: "Armed conflict, displacement" },
+  { name: "Niger", iso: ['NER'], lat: 17.4, lon: 9.4, need: 3.0, funded: 23.4, drivers: "Armed conflict, displacement, hunger" },
+  { name: "Mozambique", iso: ['MOZ'], lat: -16.5, lon: 37, need: 3.0, funded: 46.1, drivers: "Insurgency in Cabo Delgado, cyclones" },
+  { name: "Cameroon", iso: ['CMR'], lat: 5.6, lon: 12.7, need: 2.6, funded: 41.2, drivers: "Conflict in the west and Far North, displacement" },
+  { name: "Central African Republic", iso: ['CAF'], lat: 6.6, lon: 20.7, need: 1.9, funded: 62.8, drivers: "Armed conflict, displacement" },
+  { name: "Lebanon", iso: ['LBN'], lat: 33.9, lon: 35.8, need: 1.4, funded: 59.2, drivers: "Hostilities since March 2026, displacement",
+    note: "The figure comes from the June 2026 revision of the UN flash appeal for March–August 2026." }
 ];

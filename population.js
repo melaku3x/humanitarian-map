@@ -76,8 +76,8 @@ export const POPULATION = {
     "people": 12687303
   },
   "SYR": {
-    "year": 2026,
-    "people": 26472497
+    "year": 2027,
+    "people": 27261538
   },
   "TCD": {
     "year": 2027,

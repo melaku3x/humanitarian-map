@@ -17,7 +17,7 @@ h1, h2, h3, p, ol { margin: 0; }
 button, input { font: inherit; color: inherit; }
 button { border: 0; background: transparent; cursor: pointer; }
 a { color: var(--hot); text-underline-offset: 3px; }
-button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; }
+html:not(.pointer-nav) :is(button,input,a):focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
@@ -33,6 +33,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   font-size: 13px; font-weight: 600; color: #f6f5f0; line-height: 1.15;
   text-shadow: 0 0 4px #000, 0 1px 2px #000, 0 0 9px #000;
 }
+#labels .label-leader { position: absolute; top: 0; left: 0; height: 1px; background: #f6f5f0; box-shadow: 0 0 2px #000; transform-origin: 0 50%; opacity: 0; }
 #labels strong { display: block; font: 700 19px/1.05 var(--font); }
 #tip { position: absolute; z-index: 2; pointer-events: none; max-width: 230px; background: #111110f2; border: 1px solid #57564f; padding: 8px 11px; font-size: 14px; line-height: 1.45; }
 #tip b { display: block; font-weight: 700; font-size: 16px; margin-bottom: 2px; }
@@ -66,11 +67,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .workspace.has-profile .atlas-header h1 { font-size: 25px; }
 .workspace.has-profile #modes { margin-top: 18px; }
 .search-wrap { display: flex; align-items: center; gap: 8px; flex-shrink: 0; width: 100%; margin: 5px 0 7px; padding: 0 3px; border-bottom: 1px solid #343431; }
-.search-wrap:focus-within { border-color: var(--hot); }
+.search-wrap:focus-within { border-color: #85857e; }
+html:not(.pointer-nav) .search-wrap:focus-within { border-color: var(--hot); }
 .search-wrap svg { width: 16px; height: 16px; stroke: #91918b; stroke-width: 1.7; fill: none; flex: none; }
 .search-wrap input { min-width: 0; width: 100%; border: 0; background: none; outline: none; font-size: 14px; padding: 8px 0; }
 .search-wrap input::placeholder, input::placeholder { color: #999991; }
-.search-wrap input:focus-visible { outline: 0; }
+html:not(.pointer-nav) .search-wrap input:focus-visible { outline: 0; }
 #list { list-style: none; padding: 0 7px 0 0; overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: #484845 transparent; }
 #list li > button { width: 100%; padding: 10px 0 11px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; text-align: left; border: 0; align-items: baseline; }
 #list b { font-size: 17px; font-weight: 400; overflow-wrap: anywhere; line-height: 1.2; }
