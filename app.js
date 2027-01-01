@@ -5,15 +5,18 @@ import {
   OrbitControls, geoEqualEarth, geoPath, feature
 } from './lib/vendor.js';
 import { RISK, CRISES } from './data.js';
+import { initializeUI, showProfile } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const phone = () => innerWidth <= 760;
+const phone = () => innerWidth <= 680;
+const stage = $('stage');
+let viewport = {width: 1, height: 1};
 
 /* 1. COLORS: country color is always the INFORM risk score */
 const STEPS = [[0, '#23566b'], [2, '#2f7a80'], [3, '#5fa287'], [4, '#b3b867'], [5, '#f0b445'], [6, '#f5803a'], [7, '#ec4a3f'], [8, '#d3246b']];
 const riskColor = s => s === undefined ? '#3d4446' : STEPS.findLast(([min]) => s >= min)[1];
-$('ramp').innerHTML = STEPS.map(([n, c]) => `<i style="background:${c}" data-n="${n}"></i>`).join('');
+$('ramp').innerHTML = STEPS.map(([n, c], i) => `<i style="background:${c};width:${((STEPS[i+1]?.[0] ?? 10)-n)*10}%" data-n="${n}"></i>`).join('');
 
 /* 2. HEIGHTS: the three things a country's height can show.
       perUnit = map units of height for one unit of data, band = data gap between lines on the walls */
@@ -21,11 +24,11 @@ const crisisOf = {};
 CRISES.forEach(c => c.iso.forEach(id => crisisOf[id] = c));
 const MODES = {
   need: { value: c => c.need, country: id => crisisOf[id]?.need, perUnit: .36, band: 5, text: v => v.toFixed(1) + 'M',
-    key: 'Taller means more people in need. Each line on a cliff is 5 million people.' },
+    title: 'People in need', short: 'Need', key: 'Each cliff line = 5 million people. 2027 outlook, with noted exceptions.' },
   gap: { value: c => c.funded === null ? null : 100 - c.funded, country: id => crisisOf[id] && MODES.gap.value(crisisOf[id]), perUnit: .085, band: 20, text: v => Math.round(v) + '%',
-    key: 'Taller means more of the 2026 UN appeal went unpaid. Each line on a cliff is 20%.' },
+    title: '2026 funding gap', short: 'Gap', key: 'Each cliff line = 20 percentage points of the appeal not funded.' },
   risk: { value: c => Math.max(...c.iso.map(i => RISK[i])), country: id => RISK[id], perUnit: .75, band: 2, text: v => v.toFixed(1),
-    key: 'Taller means a higher INFORM risk score, out of 10. Each line on a cliff is 2 points.' }
+    title: 'INFORM risk score', short: 'Risk / 10', key: 'Each cliff line = 2 risk points (scale 0–10).' }
 };
 let mode = 'need';
 const BASE = .35;
@@ -40,24 +43,41 @@ const toMap = (lon, lat) => { const [x, y] = proj([lon, lat]); return [x, -y]; }
 const canvas = $('map');
 let renderer;
 try { renderer = new WebGLRenderer({ canvas, antialias: true }); }
-catch (e) { $('key').textContent = 'This map needs WebGL. Turn on hardware acceleration in your browser and reload.'; throw e; }
+catch (e) { $('map-loading').textContent = 'This map needs WebGL. Enable hardware acceleration and reload. The country table remains available.'; initializeUI({onSelect: c => showProfile(c,riskColor),onClear: () => showProfile(null,riskColor)}); throw e; }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFSoftShadowMap;
 const scene = new Scene();
-scene.background = new Color('#000');
+scene.background = new Color('#0b1824');
 const camera = new PerspectiveCamera(32, 1, 1, 900);
 camera.up.set(0, 0, 1);
 const controls = new OrbitControls(camera, canvas);
-Object.assign(controls, { enableDamping: true, dampingFactor: .07, maxPolarAngle: 1.35, minDistance: 22, maxDistance: 330, screenSpacePanning: false, zoomToCursor: true });
+Object.assign(controls, { enableDamping: true, dampingFactor: .07, maxPolarAngle: 1.35, minDistance: 22, maxDistance: 700, screenSpacePanning: false, zoomToCursor: true });
 
 scene.add(new AmbientLight('#b8c8ff', 1.15));
 const sun = new DirectionalLight('#fff0d8', 2.7);
 sun.position.set(-95, 70, 75);           // north-west, same side as the shaded relief
 sun.castShadow = true;
-sun.shadow.mapSize.set(phone() ? 2048 : 4096, phone() ? 2048 : 4096);
+sun.shadow.mapSize.set(phone() ? 1024 : 2048, phone() ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -105, right: 105, top: 75, bottom: -75, near: 1, far: 320 });
 sun.shadow.normalBias = .12;
 scene.add(sun);
+
+// Projected 30° graticule beneath the country meshes.
+const gridVertices = [];
+function gridLine(points) {
+  for (let i = 1; i < points.length; i++) {
+    const [x0,y0] = toMap(...points[i-1]), [x1,y1] = toMap(...points[i]);
+    gridVertices.push(x0,y0,-.04,x1,y1,-.04);
+  }
+}
+for (let lat = -60; lat <= 60; lat += 30)
+  gridLine(Array.from({length:181},(_,i)=>[-179.99 + i*359.98/180,lat]));
+for (let lon = -150; lon <= 150; lon += 30)
+  gridLine(Array.from({length:91},(_,i)=>[lon,-89.99+i*179.98/90]));
+const gridGeometry = new BufferGeometry();
+gridGeometry.setAttribute('position', new Float32BufferAttribute(gridVertices,3));
+scene.add(new LineSegments(gridGeometry,new LineBasicMaterial({color:'#477481',transparent:true,opacity:.22})));
+
 
 /* 5. MATERIALS: tops get the terrain, walls get a line for every step of data */
 const big = !phone() && renderer.capabilities.maxTextureSize >= 8192;
@@ -125,7 +145,8 @@ function build(f) {
   const line = new LineSegments(lg, new LineBasicMaterial({ color: '#000', transparent: true, opacity: .5 }));
   mesh.add(line);
   mesh.scale.z = BASE;
-  mesh.userData = { id: f.id, name: f.properties.name, from: BASE, to: BASE, line };
+  const center = geoPath(proj).centroid(f);
+  mesh.userData = { id: f.id, name: f.properties.name, center: [center[0], -center[1]], from: BASE, to: BASE, line };
   scene.add(mesh); countries.push(mesh);
 }
 
@@ -138,28 +159,35 @@ function setHeights(ms) {
 }
 
 /* 8. CAMERA */
-let settle = 0, flight = null, drifting = !calm, touring = null, dirty = true;
+let settle = 0, flight = null, drifting = false, touring = null, dirty = true;
 function view(x, y, z, dist, tilt, turn) {     // tilt from straight down, turn from north (radians)
   const t = new Vector3(x, y, z);
   return { t, p: new Vector3(x + dist * Math.sin(tilt) * Math.sin(turn), y - dist * Math.sin(tilt) * Math.cos(turn), z + dist * Math.cos(tilt)) };
 }
-const homeView = () => phone() ? view(24, 8, 0, 235, .72, -.1) : view(2, 2, 0, 196, .8, -.12);
+const homeView = () => {
+  const aspect = viewport.width / viewport.height;
+  const distance = Math.max(210, (HALF_W * 2) / (2 * Math.tan(16 * Math.PI / 180) * aspect) * 1.03);
+  return view(0, 0, 0, Math.min(680,distance), .83, -.08);
+};
 function fly(v, ms) {
   if (calm) ms = 1;
   flight = { p0: camera.position.clone(), t0: controls.target.clone(), ...v, start: performance.now(), ms };
 }
 function flyTo(c, i = 0, ms = 1900) {
-  const [x, y] = toMap(c.lon, c.lat), h = heightOf(c.iso[0]);
+  const [x, y] = c.mapPoint || toMap(c.lon, c.lat), h = heightOf(c.iso[0]);
   fly(view(x, y, h * .6, (phone() ? 78 : 56), .92, (i % 2 ? .5 : -.55)), ms);
 }
 function resize() {
-  const w = innerWidth, h = innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const w = Math.max(1,stage.clientWidth), h = Math.max(1,stage.clientHeight);
+  if (w === viewport.width && h === viewport.height) return;
+  viewport = {width:w,height:h};
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // slide the picture out from behind the panel
-  if (phone()) camera.setViewOffset(w, h, 0, h * .12, w, h); else camera.setViewOffset(w, h, -175, 0, w, h);
   camera.updateProjectionMatrix(); dirty = true;
+  if (!selected && !flight) {
+    const v = homeView(); camera.position.copy(v.p); controls.target.copy(v.t); controls.update();
+  }
 }
 
 /* 9. LIST AND LABELS */
@@ -167,8 +195,7 @@ let selected = null;
 const rows = CRISES.map(c => {
   const li = document.createElement('li');
   const col = riskColor(Math.max(...c.iso.map(i => RISK[i])));
-  li.innerHTML = `<button aria-expanded="false"><b>${c.name}</b><span class="val"></span><span class="bar" style="background:${col}"></span></button>
-    <div class="more">${c.drivers}. ${c.need.toFixed(1)} million people in need.${c.funded === null ? '' : ` The 2026 UN appeal was ${Math.round(c.funded)}% funded.`}${c.note ? ' ' + c.note : ''}</div>`;
+  li.innerHTML = `<button aria-pressed="false"><span class="rank-no"></span><b>${c.name}</b><span class="val"></span><span class="track"><span class="bar" style="background:${col}"></span></span></button>`;
   li.firstChild.onclick = () => { stopTour(); select(selected === c ? null : c); };
   const label = document.createElement('div');
   label.innerHTML = `<strong></strong>${c.name}`;
@@ -177,33 +204,60 @@ const rows = CRISES.map(c => {
 });
 function ranked() { return rows.filter(r => MODES[mode].value(r.c) !== null).sort((a, b) => MODES[mode].value(b.c) - MODES[mode].value(a.c)); }
 function refresh() {
-  const M = MODES[mode], order = ranked(), max = M.value(order[0].c);
+  const M = MODES[mode], order = ranked(), max = M.value(order[0]?.c) || 1;
   rows.forEach(r => { const off = !order.includes(r); r.li.hidden = off; if (off) r.label.style.opacity = 0; });   // no data in this view
-  order.forEach(r => {
+  order.forEach((r, index) => {
     const v = M.value(r.c);
+    r.li.querySelector('.rank-no').textContent = String(index+1).padStart(2,'0');
     r.li.querySelector('.val').textContent = r.label.firstChild.textContent = M.text(v) + (mode === 'need' && r.c.estimate ? ' est.' : '');
     r.li.querySelector('.bar').style.transform = `scaleX(${v / max})`;
     $('list').append(r.li);
   });
   $('key').textContent = M.key;
+  $('height-title').textContent = M.title;
+  $('rank-metric').textContent = M.short;
+  $('rank-description').textContent = mode === 'need' ? 'Ranked by humanitarian need' : mode === 'gap' ? 'Ranked by unfunded share' : 'Ranked by INFORM risk';
+  filterList();
   document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
 }
+function filterList() {
+  const query = $('search').value.trim().toLowerCase();
+  const order = ranked();
+  const shown = order.filter(r => r.c.name.toLowerCase().includes(query) || r.c.iso.some(id => id.toLowerCase().includes(query)));
+  rows.forEach(r => r.li.hidden = !shown.includes(r));
+  $('rank-count').textContent = shown.length === order.length ? order.length : shown.length + '/' + order.length;
+  $('no-results').hidden = shown.length !== 0;
+}
+$('search').addEventListener('input',filterList);
+function setRankingVisible(visible) {
+  $('explore').classList.toggle('ranking-hidden', !visible);
+  $('toggle-ranking').setAttribute('aria-pressed',visible);
+  $('toggle-ranking').textContent = visible ? 'Hide ranking' : 'Show ranking';
+}
+$('toggle-ranking').onclick = () => {
+  const visible = $('toggle-ranking').getAttribute('aria-pressed') === 'true';
+  if (visible && selected) { stopTour(); selected = null; showProfile(null,riskColor); rows.forEach(r=>{r.li.classList.remove('on');r.li.firstChild.setAttribute('aria-pressed','false');}); dirty=true; }
+  setRankingVisible(!visible);
+};
 function select(c, i = 0, ms) {
   selected = c; drifting = false; dirty = true;
+  showProfile(c,riskColor);
+  if (c) setRankingVisible(true);
   rows.forEach(r => {
     const on = r.c === c;
     r.li.classList.toggle('on', on);
-    r.li.firstChild.setAttribute('aria-expanded', on);
-    if (on) { const L = $('list'); L.scrollTo({ top: r.li.offsetTop - L.offsetTop - 30, behavior: calm ? 'auto' : 'smooth' }); }
+    r.li.firstChild.setAttribute('aria-pressed', on);
+    if (on && !r.li.hidden) { const L = $('list'); L.scrollTo({ top: L.scrollTop + r.li.getBoundingClientRect().top - L.getBoundingClientRect().top - 30, behavior: calm ? 'auto' : 'smooth' }); }
   });
   if (c) flyTo(c, i, ms); else fly(homeView(), 1500);
 }
 const v3 = new Vector3(), eye = new Raycaster();
 let checked = 0;
 function hideCovered(now) {                    // a label is off when a mountain stands in front of it
-  if (now - checked < 200) return; checked = now;
+  if (rise < 1 || flight || now - checked < (touring ? 700 : 250)) return; checked = now;
   for (const r of rows) {
     const [x, y] = toMap(r.c.lon, r.c.lat), m = countries.find(m => m.userData.id === r.c.iso[0]);
+    if (!m) continue;
     v3.set(x, y, m.scale.z + .25);
     const d = v3.distanceTo(camera.position);
     eye.set(camera.position, v3.sub(camera.position).normalize()); eye.far = d - .5;
@@ -217,9 +271,9 @@ function placeLabels() {
     const m = countries.find(m => m.userData.id === r.c.iso[0]); if (!m) continue;
     const [x, y] = toMap(r.c.lon, r.c.lat);
     v3.set(x, y, m.scale.z + .3).project(camera);
-    const sx = (v3.x + 1) / 2 * innerWidth, sy = (1 - v3.y) / 2 * innerHeight;
+    const sx = (v3.x + 1) / 2 * viewport.width, sy = (1 - v3.y) / 2 * viewport.height;
     const w = (r.w ||= r.label.offsetWidth), box = [sx - w / 2 - 4, sy - 38, sx + w / 2 + 4, sy];
-    const clear = !r.covered && v3.z < 1 && !(sx > innerWidth - 270 && sy < 110 && !phone()) && sx - w / 2 > (phone() ? 4 : 356) && sx < innerWidth - 10 && sy > (phone() ? 195 : 40) && sy < innerHeight * (phone() ? .5 : 1)
+    const clear = !r.covered && v3.z > -1 && v3.z < 1 && !(box[0] < 100 && box[1] < 170) && box[0] > 4 && box[2] < viewport.width - 5 && box[1] > 33 && sy < viewport.height - 22
       && !taken.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
     if (clear) taken.push(box);
     r.label.style.opacity = clear ? 1 : 0;
@@ -228,27 +282,39 @@ function placeLabels() {
 }
 
 /* 10. FLYOVER: visit the eight tallest crises, then pull back */
-function stopTour() { clearTimeout(touring); touring = null; $('tour').textContent = 'Play flyover'; }
+function stopTour() { clearTimeout(touring); touring = null; $('tour-text').textContent = 'Flyover'; $('tour-symbol').textContent = '▶'; $('tour').setAttribute('aria-pressed','false'); }
 function tour(i = 0) {
   const stops = ranked().slice(0, 8);
   if (i >= stops.length) { stopTour(); return select(null); }
-  $('tour').textContent = 'Stop';
+  $('tour-text').textContent = 'Stop flyover'; $('tour-symbol').textContent = '■'; $('tour').setAttribute('aria-pressed','true');
   select(stops[i].c, i, 2100);
   touring = setTimeout(() => tour(i + 1), 3600);
 }
-$('tour').onclick = () => { if (touring) stopTour(); else tour(); };
+$('tour').setAttribute('aria-pressed','false');
+$('tour').onclick = () => { if (touring) { stopTour(); flight = null; } else tour(); };
 $('home').onclick = () => { stopTour(); select(null); };
-$('modes').onclick = e => { const m = e.target.dataset.mode; if (!m || m === mode) return; mode = m; rows.forEach(r => r.w = 0); refresh(); setHeights(1100); };
+$('modes').onclick = e => { const m = e.target.dataset.mode; if (!m || m === mode) return; stopTour(); mode = m; rows.forEach(r => r.w = 0); refresh(); setHeights(1100); };
 controls.addEventListener('start', () => { flight = null; drifting = false; stopTour(); });
 controls.addEventListener('change', () => dirty = true);
 addEventListener('resize', resize);
-addEventListener('keydown', e => { if (e.key === 'Escape') { stopTour(); select(null); } });
+new ResizeObserver(resize).observe(stage);
+function zoom(factor) {
+  stopTour(); flight = null; drifting = false;
+  const delta = camera.position.clone().sub(controls.target);
+  const d = Math.min(controls.maxDistance, Math.max(controls.minDistance,delta.length()*factor));
+  camera.position.copy(controls.target).add(delta.setLength(d)); controls.update(); dirty = true;
+}
+$('zoom-in').onclick = () => zoom(.8);
+$('zoom-out').onclick = () => zoom(1.25);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { stopTour(); select(null); } });
+initializeUI({onSelect: c => { stopTour(); select(c); },onClear: () => { stopTour(); select(null); }});
 
 /* 11. HOVER AND CLICK ON THE MAP */
 const ray = new Raycaster(), mouse = new Vector2();
 let hovered = null, moved = null, down = null;
 function pick(e) {
-  mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
+  const rect = canvas.getBoundingClientRect();
+  mouse.set((e.clientX-rect.left) / rect.width * 2 - 1, 1 - (e.clientY-rect.top) / rect.height * 2);
   ray.setFromCamera(mouse, camera);
   return ray.intersectObjects(countries, false)[0]?.object || null;
 }
@@ -261,16 +327,22 @@ function hover(m, e) {
   const tip = $('tip'); tip.hidden = !m; if (!m) return;
   const { id, name } = m.userData, c = crisisOf[id];
   tip.innerHTML = `<b>${name}</b>${RISK[id] === undefined ? 'No risk score' : `Risk score ${RISK[id].toFixed(1)} out of 10`}${c ? `<br>${c.need.toFixed(1)} million in need${c.estimate ? ' (estimate)' : ''}` : ''}`;
-  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
-  tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + 'px';
+  const rect = stage.getBoundingClientRect();
+  tip.style.left = Math.max(4,Math.min(e.clientX-rect.left + 14, rect.width - tip.offsetWidth - 8)) + 'px';
+  tip.style.top = Math.max(8, e.clientY-rect.top - tip.offsetHeight - 12) + 'px';
 }
 canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons) moved = e; });
 canvas.addEventListener('pointerleave', () => { moved = null; hover(null); });
 canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; hover(null); });
 canvas.addEventListener('pointerup', e => {
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  if (e.button !== 0 || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const m = pick(e), c = m && crisisOf[m.userData.id];
-  if (c) select(c); else hover(m, e);
+  if (c) { stopTour(); select(c); }
+  else if (m) {
+    stopTour();
+    const {id,name,center} = m.userData;
+    select({name,iso:[id],mapPoint:center,untracked:true});
+  } else hover(m, e);
 });
 
 /* 12. LOOP: only redraw when something changed */
@@ -297,7 +369,7 @@ function frame(now) {
   }
   controls.update();
   if (moved) { hover(pick(moved), moved); moved = null; }
-  if (!dirty) { if (settle && now - settle > 220) { settle = 0; hideCovered(now); placeLabels(); } return; }
+  if (!dirty) { if (settle && now - settle > 280) { settle = 0; hideCovered(now); placeLabels(); } return; }
   settle = now;
   dirty = false;
   renderer.render(scene, camera);
@@ -311,6 +383,7 @@ resize(); refresh();
 { const v = homeView(); camera.position.copy(v.p); controls.target.copy(v.t); controls.update(); }
 fetch('assets/countries.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(topo => {
   feature(topo, topo.objects.countries).features.forEach(build);
-  setHeights(2600);
+  setHeights(2200);
+  $('map-loading').hidden = true;
   requestAnimationFrame(frame);
-}).catch(err => { console.error(err); $('key').textContent = 'The country borders did not load. Refresh the page to try again.'; });
+}).catch(err => { console.error(err); $('map-loading').textContent = 'The country borders did not load. Refresh the page to try again.'; });

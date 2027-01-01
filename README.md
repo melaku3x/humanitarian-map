@@ -1,6 +1,6 @@
 # Global Humanitarian Needs Tracker
 
-A 3D map of where people need humanitarian aid the most. Each country rises with the number of people in need, and its color is its INFORM risk score.
+An interactive geospatial workspace for exploring humanitarian needs, funding gaps and INFORM risk. The original 3D Equal Earth map remains the core visualization; country height changes with the selected indicator while color always represents INFORM risk.
 
 Live map: https://melaku3x.github.io/humanitarian-map/
 
@@ -8,7 +8,10 @@ Live map: https://melaku3x.github.io/humanitarian-map/
 
 - Switch what the height means: people in need, missing funding, or risk score
 - Click a country or a name in the list to fly there and see what's driving the crisis
-- Press "Play flyover" to visit the eight biggest crises
+- Press "Flyover" to visit the eight highest-ranked tracked crises in the selected height mode
+- Search and compare the 23 curated crisis profiles, inspect any visible country’s risk profile, and export the crisis dataset as CSV
+- Open Data & methods for reporting periods, source portals and limitations
+- Use the compass (or Esc) to reset and the zoom controls to adjust the view
 - Drag to rotate, scroll to zoom, right-click and drag to pan
 
 The lines on the cliffs work like a ruler. In the people in need view, each line is 5 million people.
@@ -22,11 +25,22 @@ The lines on the cliffs work like a ruler. In the people in need view, each line
 
 ## Files
 
-- `index.html`, `style.css`: the page
+- `index.html`, `style.css`: responsive map workspace and application shell
+- `ui.js`: country detail panels, data table, source dialog and CSV export
 - `app.js`: the map, split into numbered sections
 - `data.js`: the risk scores and crisis numbers
 - `assets/`: borders, terrain and font
 - `lib/vendor.js`: Three.js, d3-geo and topojson-client in one file, so the map doesn't depend on another site
+
+## Run locally
+
+No build tooling or API keys are required. From the repository root, run:
+
+```sh
+python -m http.server 8000
+```
+
+Open http://localhost:8000 in a WebGL-capable browser. All map geometry, relief and fonts are bundled locally. The project can still be deployed to any static hosting provider, including GitHub Pages.
 
 ## Data
 
@@ -41,7 +55,7 @@ The map covers the 21 countries with a full UN response plan for 2027, plus Ethi
 - Lebanon: the number is from the UN's June to August 2026 emergency appeal.
 - Syria: the UN is still using its 2026 number.
 
-The numbers are typed in by hand in `data.js`, not a live feed.
+The numbers are typed in by hand in `data.js`, not a live feed. This redesign preserves the original dataset without independently revalidating its values. Missing data is not zero. The funding gap is the share of an appeal not funded (100 − percentage funded), not a dollar figure. The risk table contains 191 entries; not every entry has a visible polygon at this map resolution. The crisis ranking and flyover cover the tracked crisis profiles, rather than every risk record.
 
 ## License
 
