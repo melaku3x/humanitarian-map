@@ -47,7 +47,7 @@ catch (e) { $('map-loading').textContent = 'This map needs WebGL. Enable hardwar
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFSoftShadowMap;
 const scene = new Scene();
-scene.background = new Color('#0b1824');
+scene.background = new Color('#090a0b');
 const camera = new PerspectiveCamera(32, 1, 1, 900);
 camera.up.set(0, 0, 1);
 const controls = new OrbitControls(camera, canvas);
@@ -76,7 +76,7 @@ for (let lon = -150; lon <= 150; lon += 30)
   gridLine(Array.from({length:91},(_,i)=>[lon,-89.99+i*179.98/90]));
 const gridGeometry = new BufferGeometry();
 gridGeometry.setAttribute('position', new Float32BufferAttribute(gridVertices,3));
-scene.add(new LineSegments(gridGeometry,new LineBasicMaterial({color:'#477481',transparent:true,opacity:.22})));
+scene.add(new LineSegments(gridGeometry,new LineBasicMaterial({color:'#7d7d72',transparent:true,opacity:.14})));
 
 
 /* 5. MATERIALS: tops get the terrain, walls get a line for every step of data */
@@ -164,10 +164,11 @@ function view(x, y, z, dist, tilt, turn) {     // tilt from straight down, turn 
   const t = new Vector3(x, y, z);
   return { t, p: new Vector3(x + dist * Math.sin(tilt) * Math.sin(turn), y - dist * Math.sin(tilt) * Math.cos(turn), z + dist * Math.cos(tilt)) };
 }
+let topView = false;
 const homeView = () => {
   const aspect = viewport.width / viewport.height;
-  const distance = Math.max(210, (HALF_W * 2) / (2 * Math.tan(16 * Math.PI / 180) * aspect) * 1.03);
-  return view(0, 0, 0, Math.min(680,distance), .83, -.08);
+  const distance = Math.max(190, (HALF_W * 2) / (2 * Math.tan(16 * Math.PI / 180) * aspect) * (phone() ? 1.13 : .99));
+  return view(0, 0, 0, Math.min(680,distance), topView ? .04 : .62, topView ? 0 : -.06);
 };
 function fly(v, ms) {
   if (calm) ms = 1;
@@ -175,7 +176,7 @@ function fly(v, ms) {
 }
 function flyTo(c, i = 0, ms = 1900) {
   const [x, y] = c.mapPoint || toMap(c.lon, c.lat), h = heightOf(c.iso[0]);
-  fly(view(x, y, h * .6, (phone() ? 78 : 56), .92, (i % 2 ? .5 : -.55)), ms);
+  fly(view(x, y, h * .6, (phone() ? 78 : 56), topView ? .04 : .92, topView ? 0 : (i % 2 ? .5 : -.55)), ms);
 }
 function resize() {
   const w = Math.max(1,stage.clientWidth), h = Math.max(1,stage.clientHeight);
@@ -236,12 +237,13 @@ function setRankingVisible(visible) {
 }
 $('toggle-ranking').onclick = () => {
   const visible = $('toggle-ranking').getAttribute('aria-pressed') === 'true';
-  if (visible && selected) { stopTour(); selected = null; showProfile(null,riskColor); rows.forEach(r=>{r.li.classList.remove('on');r.li.firstChild.setAttribute('aria-pressed','false');}); dirty=true; }
+  if (visible && selected) { stopTour(); selected = null; showProfile(null,riskColor); countries.forEach(updateOutline); rows.forEach(r=>{r.li.classList.remove('on');r.li.firstChild.setAttribute('aria-pressed','false');}); dirty=true; }
   setRankingVisible(!visible);
 };
 function select(c, i = 0, ms) {
   selected = c; drifting = false; dirty = true;
   showProfile(c,riskColor);
+  countries.forEach(updateOutline);
   if (c) setRankingVisible(true);
   rows.forEach(r => {
     const on = r.c === c;
@@ -266,6 +268,11 @@ function hideCovered(now) {                    // a label is off when a mountain
 }
 function placeLabels() {
   const taken = [];
+  const rect = stage.getBoundingClientRect();
+  const blocked = ['.map-summary','.map-meta','#tools','.height-legend','#legend','.map-hint'].map(selector => {
+    const b = stage.querySelector(selector).getBoundingClientRect();
+    return [b.left-rect.left-4,b.top-rect.top-4,b.right-rect.left+4,b.bottom-rect.top+4];
+  });
   const order = ranked(); if (selected) order.sort((a, b) => (b.c === selected) - (a.c === selected));
   for (const r of order) {
     const m = countries.find(m => m.userData.id === r.c.iso[0]); if (!m) continue;
@@ -273,7 +280,8 @@ function placeLabels() {
     v3.set(x, y, m.scale.z + .3).project(camera);
     const sx = (v3.x + 1) / 2 * viewport.width, sy = (1 - v3.y) / 2 * viewport.height;
     const w = (r.w ||= r.label.offsetWidth), box = [sx - w / 2 - 4, sy - 38, sx + w / 2 + 4, sy];
-    const clear = !r.covered && v3.z > -1 && v3.z < 1 && !(box[0] < 100 && box[1] < 170) && box[0] > 4 && box[2] < viewport.width - 5 && box[1] > 33 && sy < viewport.height - 22
+    const clear = !r.covered && v3.z > -1 && v3.z < 1 && box[0] > 4 && box[2] < viewport.width - 5 && box[1] > 4 && sy < viewport.height - 4
+      && !blocked.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])
       && !taken.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
     if (clear) taken.push(box);
     r.label.style.opacity = clear ? 1 : 0;
@@ -292,7 +300,19 @@ function tour(i = 0) {
 }
 $('tour').setAttribute('aria-pressed','false');
 $('tour').onclick = () => { if (touring) { stopTour(); flight = null; } else tour(); };
-$('home').onclick = () => { stopTour(); select(null); };
+function setTopView(on) {
+  topView = on;
+  controls.enableRotate = !on;
+  $('pitch').setAttribute('aria-pressed', on);
+  $('pitch').setAttribute('aria-label', on ? 'Switch to perspective view' : 'Switch to top view');
+  $('pitch').textContent = on ? '3D view' : 'Top view';
+  $('view-mode-label').textContent = on ? 'Near-overhead view' : '3D terrain relief';
+}
+$('pitch').onclick = () => {
+  stopTour(); setTopView(!topView);
+  if (selected) flyTo(selected,0,850); else fly(homeView(),850);
+};
+$('home').onclick = () => { stopTour(); setTopView(false); select(null); };
 $('modes').onclick = e => { const m = e.target.dataset.mode; if (!m || m === mode) return; stopTour(); mode = m; rows.forEach(r => r.w = 0); refresh(); setHeights(1100); };
 controls.addEventListener('start', () => { flight = null; drifting = false; stopTour(); });
 controls.addEventListener('change', () => dirty = true);
@@ -306,7 +326,7 @@ function zoom(factor) {
 }
 $('zoom-in').onclick = () => zoom(.8);
 $('zoom-out').onclick = () => zoom(1.25);
-addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { stopTour(); select(null); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { stopTour(); setTopView(false); select(null); } });
 initializeUI({onSelect: c => { stopTour(); select(c); },onClear: () => { stopTour(); select(null); }});
 
 /* 11. HOVER AND CLICK ON THE MAP */
@@ -318,11 +338,19 @@ function pick(e) {
   ray.setFromCamera(mouse, camera);
   return ray.intersectObjects(countries, false)[0]?.object || null;
 }
+function updateOutline(m) {
+  const active = selected?.iso.includes(m.userData.id);
+  const mat = m.userData.line.material;
+  mat.color.set(m === hovered ? '#fff' : active ? '#f1d6ac' : '#000');
+  mat.opacity = (m === hovered || active) ? 1 : .5;
+}
 function hover(m, e) {
   if (m !== hovered) {
-    if (hovered) hovered.userData.line.material.color.set('#000'), hovered.userData.line.material.opacity = .5;
-    if (m) m.userData.line.material.color.set('#fff'), m.userData.line.material.opacity = 1;
-    hovered = m; dirty = true;
+    const previous = hovered;
+    hovered = m;
+    if (previous) updateOutline(previous);
+    if (m) updateOutline(m);
+    dirty = true;
   }
   const tip = $('tip'); tip.hidden = !m; if (!m) return;
   const { id, name } = m.userData, c = crisisOf[id];

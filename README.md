@@ -11,7 +11,7 @@ Live map: https://melaku3x.github.io/humanitarian-map/
 - Press "Flyover" to visit the eight highest-ranked tracked crises in the selected height mode
 - Search and compare the 23 curated crisis profiles, inspect any visible country’s risk profile, and export the crisis dataset as CSV
 - Open Data & methods for reporting periods, source portals and limitations
-- Use the compass (or Esc) to reset and the zoom controls to adjust the view
+- Use the compass (or Esc) to reset, zoom controls to adjust the view, and Top view to switch to a near-overhead geographic view
 - Drag to rotate, scroll to zoom, right-click and drag to pan
 
 The lines on the cliffs work like a ruler. In the people in need view, each line is 5 million people.

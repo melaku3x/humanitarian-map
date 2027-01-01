@@ -14,7 +14,7 @@ function fillCounts() {
   const above = CRISES.filter(c => c.funded !== null && c.funded >= 50).length;
   const missing = CRISES.length-below-above;
   $('funding-observed').textContent = (below+above)+' appeals';
-  $('funding-distribution').innerHTML = [[below,'#ed9f63','Below 50%'],[above,'#6daca9','50% or more'],[missing,'#394653','No data']].map(([v,col,label])=>`<span style="flex:${v};background:${col}" title="${label}: ${v}" aria-label="${label}: ${v}">${v}</span>`).join('');
+  $('funding-distribution').innerHTML = [[below,'#ce955d','Below 50%'],[above,'#b6b4a4','50% or more'],[missing,'#514d47','No data']].map(([v,col,label])=>`<span style="flex:${v};background:${col}" title="${label}: ${v}" aria-label="${label}: ${v}">${v}</span>`).join('');
   $('crisis-count').textContent = CRISES.length;
   $('risk-count').textContent = Object.keys(RISK).length;
   if ($('coverage-crises')) $('coverage-crises').textContent = CRISES.length;
@@ -36,7 +36,7 @@ export function showProfile(c, riskColor) {
   $('profile-content').innerHTML = `
     <div class="profile-country"><span class="iso">${escapeText(c.iso.join(' / '))}</span><h3>${escapeText(c.name)}</h3><span class="flagline">${tracked ? 'Tracked humanitarian crisis' : 'Country risk profile'}</span></div>
     <div class="profile-metric"><span>People in need</span><strong>${tracked ? number(c.need) + 'M' : '—'}</strong><small>${tracked ? escapeText(needPeriod(c)) : 'No estimate in this dataset'}</small></div>
-    <div class="profile-metric"><span>2026 appeal funded</span><strong>${funded == null ? '—' : number(funded)+'%'}</strong>${meter(funded,'#77c1be')}<small>${funded == null ? 'No funding figure available' : number(100-funded)+'% funding gap · Dec 29, 2026'}</small></div>
+    <div class="profile-metric"><span>2026 appeal funded</span><strong>${funded == null ? '—' : number(funded)+'%'}</strong>${meter(funded,'#b6b4a4')}<small>${funded == null ? 'No funding figure available' : number(100-funded)+'% funding gap · Dec 29, 2026'}</small></div>
     <div class="profile-metric"><span>INFORM risk</span><strong>${risk === undefined ? '—' : number(risk)+' / 10'}</strong>${meter(risk === undefined ? null : risk*10,riskColor(risk))}<small>Mid-2026 · EU JRC</small></div>
     ${tracked ? `<div class="profile-section"><h3>Humanitarian drivers</h3><p>${escapeText(c.drivers)}</p></div>` : '<div class="profile-section"><h3>Coverage</h3><p>No curated humanitarian crisis profile for this country. Missing data does not imply zero need.</p></div>'}
     ${c.note ? `<div class="profile-section source-note"><h3>Reporting note</h3><p>${escapeText(c.note)}</p></div>` : ''}
