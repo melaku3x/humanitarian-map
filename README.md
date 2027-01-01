@@ -1,6 +1,6 @@
 # Global Humanitarian Needs Tracker
 
-An interactive geospatial workspace for exploring humanitarian needs, funding gaps and INFORM risk. The original 3D Equal Earth map remains the core visualization; country height changes with the selected indicator while color always represents INFORM risk.
+I built this to compare humanitarian need, funding gaps and INFORM risk on one map. Need is shown as a total or relative to population. On the 3D Equal Earth map, height changes with the selected metric and color represents INFORM risk.
 
 Live map: https://melaku3x.github.io/humanitarian-map/
 
