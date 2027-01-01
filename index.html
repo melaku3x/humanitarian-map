@@ -5,94 +5,88 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Global Humanitarian Needs Tracker</title>
 <meta name="description" content="Explore humanitarian needs, appeal funding gaps and INFORM risk through an interactive 3D Equal Earth map.">
-<meta name="theme-color" content="#090909">
+<meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="masthead">
-  <a class="brand" href="./" aria-label="Global Humanitarian Needs Tracker home">
-    <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="15"/><ellipse cx="20" cy="20" rx="7" ry="15"/><path d="M5 20h30M9 11h22M9 29h22"/><path class="mark-accent" d="M20 5v30M5 20h30"/></svg></span>
-    <span><strong>Global Humanitarian Needs Tracker</strong></span>
-  </a>
-  <nav class="navigation" aria-label="Workspace">
-    <button id="explore-nav" class="nav-active" aria-current="page">Explore</button>
-    <button id="countries-nav">Countries</button>
-    <button id="data-nav">Data &amp; methods</button>
-  </nav>
-  <div class="snapshot"><span class="snapshot-dot"></span><span>December 2026 snapshot</span></div>
-</header>
-
 <main class="workspace" id="explore">
-  <aside class="rank-panel panel" aria-labelledby="rank-title">
-    <div class="panel-heading"><div><h2 id="rank-title">Tracked crises</h2><p id="rank-description">Ranked by humanitarian need</p></div><span class="count" id="rank-count">—</span></div>
-    <div class="search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Find a crisis…" aria-label="Find a crisis"></div>
-    <div class="rank-caption"><span>Rank / country</span><span id="rank-metric">Need</span></div>
-    <ol id="list" aria-label="Ranked tracked crises"></ol>
-    <p id="no-results" class="empty" hidden>No matching crises in this view.</p>
-    <div class="rank-bottom"><div class="coverage-title"><strong>2026 appeal coverage</strong><span id="funding-observed">—</span></div><div id="funding-distribution" class="distribution"></div><div class="distribution-keys"><span><i style="background:#ce955d"></i>Below 50%</span><span><i style="background:#b6b4a4"></i>50% or more</span><span><i style="background:#514d47"></i>No data</span></div><p>Ranking covers tracked crises; bar color shows INFORM risk.</p></div>
-  </aside>
-
-  <section class="map-panel panel" aria-label="Interactive map workspace">
-    <div class="map-header">
-      <div id="modes" role="group" aria-label="Country height indicator">
-        <button data-mode="need" aria-pressed="true">People in need</button>
-        <button data-mode="gap" aria-pressed="false">Funding gap</button>
-        <button data-mode="risk" aria-pressed="false">Risk score</button>
-      </div>
-      <div class="map-header-end"><button id="toggle-ranking" class="outline-btn" aria-pressed="true" title="Show or hide crisis ranking">Hide ranking</button></div>
-    </div>
+  <section class="map-panel" aria-label="Interactive map">
     <div id="stage">
-      <canvas id="map" aria-label="Interactive 3D Equal Earth map. Use the country ranking or Countries table for keyboard-accessible exploration."></canvas>
+      <canvas id="map" aria-label="Interactive 3D Equal Earth map. The country table provides a keyboard-accessible alternative."></canvas>
       <div id="labels" aria-hidden="true"></div>
       <div id="tip" hidden></div>
-      <section class="map-summary" aria-label="Global humanitarian overview">
-        <span class="summary-period">2027 global outlook</span>
-        <h1>~234 <span>million</span></h1>
-        <p>People in need of humanitarian aid</p>
-        <p class="appeal-summary"><strong>$35B</strong> requested in 2026<br><span>Less than half funded</span></p>
-      </section>
-      <div class="map-meta"><span>Equal Earth</span><span id="view-mode-label">3D terrain relief</span></div>
-      <div id="tools" aria-label="Map navigation">
-        <button id="tour" title="Fly over the eight highest-ranked tracked crises"><span id="tour-symbol" aria-hidden="true">▶</span><span id="tour-text">Flyover</span></button>
-        <button id="home" title="Reset view (Esc)" aria-label="Reset view"><svg id="needle" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" opacity=".4"/><path d="M12 3l4 16-4-3-4 3z" fill="currentColor"/></svg></button>
-        <button id="pitch" aria-pressed="false" title="Switch to a near-overhead map view" aria-label="Switch to top view">Top view</button><button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button><button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+      <div class="map-controls">
+        <nav aria-label="Map workspace">
+          <button id="countries-nav">Country table</button>
+          <button id="data-nav">Sources</button>
+          <button id="toggle-ranking" aria-pressed="true" title="Show or hide the country panel">Hide panel</button>
+        </nav>
+        <div id="tools" aria-label="Map navigation">
+          <button id="tour" title="Fly over the eight highest-ranked tracked crises"><span id="tour-symbol" aria-hidden="true">▶</span><span id="tour-text">Flyover</span></button>
+          <button id="pitch" aria-pressed="false" title="Switch to a near-overhead view" aria-label="Switch to top view">Top view</button>
+          <div class="zoom-tools">
+            <button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+            <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+            <button id="home" title="Reset view (Esc)" aria-label="Reset view"><svg id="needle" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2l5 19-5-4-5 4z" fill="currentColor"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div id="legend">
+        <strong>INFORM risk score</strong>
+        <div id="ramp"></div>
+        <div class="legend-foot"><span>Lower risk</span><span>Higher risk</span><span class="unknown"><i></i>No data</span></div>
+        <button class="snapshot" data-open-data>Updated Dec 2026 · curated data</button>
       </div>
       <div id="map-loading" role="status" class="map-loading"><span class="loading-ring"></span> Loading geographic data…</div>
-      <div class="map-legend">
-      <div class="height-legend"><span class="eyebrow">Extrusion</span><strong id="height-title">People in need</strong><p id="key"></p></div>
-      <div id="legend"><div class="legend-title"><strong>INFORM risk index</strong></div><div id="ramp"></div><div class="legend-foot"><span>Lower risk</span><span>Higher risk</span><span class="unknown"><i></i>No data</span></div></div>
-      </div>
-      <div class="map-hint">Drag to rotate · Scroll to zoom · Right-drag to pan</div>
     </div>
   </section>
 
-  <aside class="profile-panel panel" id="profile-panel" aria-labelledby="profile-heading">
-    <div class="panel-heading"><div><h2 id="profile-heading">Country profile</h2><p>Humanitarian indicators</p></div><button id="profile-close" class="icon-btn" aria-label="Back to crisis ranking" title="Back to crisis ranking" hidden>×</button></div>
-    <div id="profile-content" class="profile-content" aria-live="polite">
-      <div class="profile-intro"><span class="profile-crosshair" aria-hidden="true">◎</span><h3>Explore a country</h3><p>Select a country on the map or from the crisis ranking to inspect its needs, funding and risk.</p></div>
-      <div class="profile-section"><h3>Coverage</h3><div class="coverage-row"><span>Humanitarian crisis profiles</span><strong id="coverage-crises">—</strong></div><div class="coverage-row"><span>INFORM country scores</span><strong id="coverage-risk">—</strong></div></div>
-      <div class="profile-section"><h3>Reporting periods</h3><dl class="periods"><div><dt>Humanitarian need</dt><dd>2027 outlook*</dd></div><div><dt>Funding</dt><dd>2026 appeals</dd></div><div><dt>Risk</dt><dd>Mid-2026</dd></div></dl><p class="subtle">*Ethiopia, Syria and Lebanon use earlier figures. See source notes.</p></div>
-      <div class="profile-section source-caution"><h3>Data status</h3><p>Manually curated, not live. The map shows country-level indicators, not local crisis locations.</p><button class="text-button" data-open-data>View sources &amp; methodology →</button></div>
+  <aside class="dock" aria-label="Humanitarian needs">
+    <header class="atlas-header">
+      <h1>Global Humanitarian<br class="title-break"> Needs Tracker</h1>
+      <p class="intro">About <strong>234 million people</strong> will need humanitarian aid in 2027. The UN requested $35 billion in 2026 and received less than half.</p>
+    </header>
+    <div id="modes" role="group" aria-label="Country height indicator">
+      <button data-mode="need" aria-pressed="true">People in need</button>
+      <button data-mode="gap" aria-pressed="false">Funding gap</button>
+      <button data-mode="risk" aria-pressed="false">Risk score</button>
     </div>
+    <p id="key"></p>
+
+    <section class="rank-panel" aria-label="Tracked crises by selected indicator">
+      <div class="search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Find a country" aria-label="Find a crisis"></div>
+      <span class="sr-only" id="rank-count" aria-live="polite"></span>
+      <ol id="list" aria-label="Ranked tracked crises"></ol>
+      <p id="no-results" class="empty" hidden>No matching crises.</p>
+      <div class="rank-bottom" id="funding-summary" hidden>
+        <div class="coverage-title"><strong>2026 appeal coverage</strong><span id="funding-observed">—</span></div>
+        <div id="funding-distribution" class="distribution"></div>
+        <div class="distribution-keys"><span><i style="background:#ce955d"></i>Below 50%</span><span><i style="background:#b6b4a4"></i>50% or more</span><span><i style="background:#514d47"></i>No data</span></div>
+      </div>
+    </section>
+
+    <section class="profile-panel" id="profile-panel" aria-label="Selected country">
+      <button id="profile-close" class="back-button" aria-label="Back to country ranking">← All crises</button>
+      <div id="profile-content" class="profile-content" aria-live="polite"></div>
+    </section>
   </aside>
 </main>
-<footer class="statusbar"><span><i class="status-dot"></i> December 2026 snapshot · not live</span><span class="footer-coverage"><strong id="crisis-count">—</strong> crises · <strong id="risk-count">—</strong> risk records · Natural Earth boundaries &amp; terrain</span><button data-open-data>Sources &amp; limitations ↗</button></footer>
 
 <dialog id="countries-dialog" aria-labelledby="countries-title">
-  <div class="dialog-head"><div><span class="eyebrow">Country comparison</span><h2 id="countries-title">Tracked crises</h2><p>Needs, funding and risk in the curated snapshot.</p></div><button class="icon-btn" data-close aria-label="Close country table">×</button></div>
+  <div class="dialog-head"><div><h2 id="countries-title">Tracked crises</h2><p>Needs, funding and risk in the curated snapshot.</p></div><button class="icon-btn" data-close aria-label="Close country table">×</button></div>
   <div class="dialog-controls"><input type="search" id="table-search" placeholder="Search countries…" aria-label="Search countries"><button id="export" class="outline-btn">Download CSV ↓</button></div>
   <div class="table-scroll"><table><thead><tr><th>Country</th><th>People in need</th><th>2026 funded</th><th>Risk / 10</th><th></th></tr></thead><tbody id="country-table"></tbody></table></div>
   <p class="dialog-foot">Not available is not zero. * Earlier figures or estimates; see country profile for context.</p>
 </dialog>
 <dialog id="data-dialog" aria-labelledby="data-title">
-  <div class="dialog-head"><div><span class="eyebrow">Data provenance</span><h2 id="data-title">Sources &amp; methodology</h2><p>Updated December 2026 · manually curated snapshot</p></div><button class="icon-btn" data-close aria-label="Close sources">×</button></div>
+  <div class="dialog-head"><div><h2 id="data-title">Sources &amp; methodology</h2><p>Updated December 2026 · manually curated snapshot</p></div><button class="icon-btn" data-close aria-label="Close sources">×</button></div>
   <div class="data-content">
-    <p>The values are maintained manually in <code>data.js</code>. They are not live feeds and have not been independently revalidated in this redesign.</p>
-    <div class="source-entry"><h3>Humanitarian needs</h3><p>UN OCHA Global Humanitarian Overview 2027, December 2026; Ethiopia estimate from Sida (2026); Syria retains its 2026 figure; Lebanon uses the June–August 2026 emergency appeal.</p><a href="https://humanitarianaction.info/" target="_blank" rel="noopener noreferrer">Humanitarian Action ↗</a> <a href="https://www.sida.se/" target="_blank" rel="noopener noreferrer">Sida ↗</a></div>
+    <p>The snapshot contains <strong id="crisis-count">—</strong> curated crisis profiles and <strong id="risk-count">—</strong> INFORM risk records. The values are maintained manually in <code>data.js</code>, not a live feed, and have not been independently revalidated in this redesign.</p>
+    <div class="source-entry"><h3>Humanitarian needs</h3><p>UN OCHA Global Humanitarian Overview 2027, December 2026; Ethiopia estimate from Sida (2026), shown with diagonal stripes in the people-in-need view; Syria retains its 2026 figure; Lebanon uses the June–August 2026 emergency appeal.</p><a href="https://humanitarianaction.info/" target="_blank" rel="noopener noreferrer">Humanitarian Action ↗</a> <a href="https://www.sida.se/" target="_blank" rel="noopener noreferrer">Sida ↗</a></div>
     <div class="source-entry"><h3>Appeal funding</h3><p>UN Financial Tracking Service, December 29, 2026. Funding gap is the percentage of the appeal not received (100 minus percent funded), not a dollar amount. Ethiopia has no appeal figure.</p><a href="https://fts.unocha.org/" target="_blank" rel="noopener noreferrer">Financial Tracking Service ↗</a></div>
     <div class="source-entry"><h3>INFORM risk</h3><p>European Commission Joint Research Centre, Mid-2026 release. Scores range from 0 to 10. Color shows risk in every height mode. The darkest neutral color indicates missing data.</p><a href="https://drmkc.jrc.ec.europa.eu/inform-index/" target="_blank" rel="noopener noreferrer">INFORM Risk ↗</a></div>
-    <div class="source-entry"><h3>Geography and terrain</h3><p>Natural Earth country boundaries and shaded relief, joined by ISO3 code. Equal Earth preserves relative area. Extrusion is a thematic data encoding, not literal elevation. The horizontal lines on the sides represent scale intervals.</p><a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth ↗</a></div>
-    <p class="caveat">Not all risk records have visible polygons at this map resolution. Absence of a crisis profile does not indicate absence of humanitarian needs. Estimates and reporting periods are not directly comparable without context.</p>
+    <div class="source-entry"><h3>Geography and terrain</h3><p>Natural Earth country boundaries and shaded relief, joined by ISO3 code. Equal Earth preserves relative area. Extrusion is a thematic data encoding, not literal elevation. The horizontal lines on the sides represent scale intervals. Drag the map to rotate, scroll to zoom, or right-drag to pan. The Top view button reduces occlusion by switching to a near-overhead view. Perspective can still distort apparent area, and the base slab is a visual baseline, not an estimate of need.</p><a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth ↗</a></div>
+    <p class="caveat">Not all risk records have visible polygons at this map resolution. Absence of a crisis profile does not indicate absence of humanitarian needs. Estimates and reporting periods are not directly comparable without context. Absolute counts are not normalized by population. The map is country-level, not a map of individual crisis locations.</p>
   </div>
 </dialog>
 <script type="module" src="app.js"></script>

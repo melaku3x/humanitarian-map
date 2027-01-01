@@ -9,9 +9,9 @@ import { initializeUI, showProfile } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const phone = () => innerWidth <= 680;
+const phone = () => innerWidth <= 760;
 const stage = $('stage');
-let viewport = {width: 1, height: 1};
+let viewport = {width: 1, height: 1, inset: 0};
 
 /* 1. COLORS: country color is always the INFORM risk score */
 const STEPS = [[0, '#23566b'], [2, '#2f7a80'], [3, '#5fa287'], [4, '#b3b867'], [5, '#f0b445'], [6, '#f5803a'], [7, '#ec4a3f'], [8, '#d3246b']];
@@ -24,7 +24,7 @@ const crisisOf = {};
 CRISES.forEach(c => c.iso.forEach(id => crisisOf[id] = c));
 const MODES = {
   need: { value: c => c.need, country: id => crisisOf[id]?.need, perUnit: .36, band: 5, text: v => v.toFixed(1) + 'M',
-    title: 'People in need', short: 'Need', key: 'Each cliff line = 5 million people. 2027 outlook, with noted exceptions.' },
+    title: 'People in need', short: 'Need', key: 'Each cliff line = 5 million people. Stripes indicate an estimate.' },
   gap: { value: c => c.funded === null ? null : 100 - c.funded, country: id => crisisOf[id] && MODES.gap.value(crisisOf[id]), perUnit: .085, band: 20, text: v => Math.round(v) + '%',
     title: '2026 funding gap', short: 'Gap', key: 'Each cliff line = 20 percentage points of the appeal not funded.' },
   risk: { value: c => Math.max(...c.iso.map(i => RISK[i])), country: id => RISK[id], perUnit: .75, band: 2, text: v => v.toFixed(1),
@@ -47,7 +47,7 @@ catch (e) { $('map-loading').textContent = 'This map needs WebGL. Enable hardwar
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFSoftShadowMap;
 const scene = new Scene();
-scene.background = new Color('#090a0b');
+scene.background = new Color('#000000');
 const camera = new PerspectiveCamera(32, 1, 1, 900);
 camera.up.set(0, 0, 1);
 const controls = new OrbitControls(camera, canvas);
@@ -76,7 +76,7 @@ for (let lon = -150; lon <= 150; lon += 30)
   gridLine(Array.from({length:91},(_,i)=>[lon,-89.99+i*179.98/90]));
 const gridGeometry = new BufferGeometry();
 gridGeometry.setAttribute('position', new Float32BufferAttribute(gridVertices,3));
-scene.add(new LineSegments(gridGeometry,new LineBasicMaterial({color:'#7d7d72',transparent:true,opacity:.14})));
+scene.add(new LineSegments(gridGeometry,new LineBasicMaterial({color:'#85857e',transparent:true,opacity:.10})));
 
 
 /* 5. MATERIALS: tops get the terrain, walls get a line for every step of data */
@@ -85,12 +85,26 @@ const relief = new TextureLoader().load(`assets/relief-${big ? '8k' : '4k'}.jpg`
 relief.colorSpace = NoColorSpace;
 relief.anisotropy = renderer.capabilities.getMaxAnisotropy();
 const bandHeight = { value: MODES.need.band * MODES.need.perUnit };
+const estimateEnabled = { value: 1 };
 
-function topMaterial(color) {
+function topMaterial(color, estimated = false) {
   const m = new MeshLambertMaterial({ color, map: relief });
-  m.onBeforeCompile = s => s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>',
-    'float r = texture2D(map, vMapUv).r; diffuseColor.rgb *= clamp((r - .575) * 4.6 + .86, .1, 1.9);');
-  m.customProgramCacheKey = () => 'top';
+  // A separate pattern preserves the INFORM risk color while marking estimated need.
+  m.onBeforeCompile = s => {
+    if (estimated) {
+      s.uniforms.estimateEnabled = estimateEnabled;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float estimateEnabled;');
+    }
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>',
+      'float r = texture2D(map, vMapUv).r; diffuseColor.rgb *= clamp((r - .575) * 4.6 + .86, .1, 1.9);' +
+      (estimated ? `
+        float p = (vMapUv.x * ${(2 * HALF_W).toFixed(4)} + vMapUv.y * ${(2 * HALF_H).toFixed(4)}) / 1.25;
+        float aa = max(fwidth(p), .005);
+        float stripe = 1. - smoothstep(.10 - aa, .10 + aa, abs(fract(p) - .5));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .91, .8), stripe * .65 * estimateEnabled);
+      ` : ''));
+  };
+  m.customProgramCacheKey = () => estimated ? 'top-estimate' : 'top';
   return m;
 }
 function wallMaterial(color) {
@@ -139,7 +153,7 @@ function build(f) {
   const pos = geo.attributes.position, uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + HALF_W) / (2 * HALF_W), (pos.getY(i) + HALF_H) / (2 * HALF_H));
   const color = riskColor(RISK[f.id]);
-  const mesh = new Mesh(geo, [topMaterial(color), wallMaterial(color)]);
+  const mesh = new Mesh(geo, [topMaterial(color, Boolean(crisisOf[f.id]?.estimate)), wallMaterial(color)]);
   mesh.castShadow = mesh.receiveShadow = true;
   const lg = new BufferGeometry(); lg.setAttribute('position', new Float32BufferAttribute(edge, 3));
   const line = new LineSegments(lg, new LineBasicMaterial({ color: '#000', transparent: true, opacity: .5 }));
@@ -155,6 +169,7 @@ let rise = 1, riseStart = 0, riseTime = 1;
 function setHeights(ms) {
   countries.forEach(m => { m.userData.from = m.scale.z; m.userData.to = heightOf(m.userData.id); });
   bandHeight.value = MODES[mode].band * MODES[mode].perUnit;
+  estimateEnabled.value = mode === 'need' ? 1 : 0;
   rise = 0; riseStart = performance.now(); riseTime = calm ? 1 : ms;
 }
 
@@ -166,9 +181,9 @@ function view(x, y, z, dist, tilt, turn) {     // tilt from straight down, turn 
 }
 let topView = false;
 const homeView = () => {
-  const aspect = viewport.width / viewport.height;
-  const distance = Math.max(190, (HALF_W * 2) / (2 * Math.tan(16 * Math.PI / 180) * aspect) * (phone() ? 1.13 : .99));
-  return view(0, 0, 0, Math.min(680,distance), topView ? .04 : .62, topView ? 0 : -.06);
+  const aspect = (viewport.width - viewport.inset * .92) / viewport.height;
+  const distance = Math.max(185, (HALF_W * 2) / (2 * Math.tan(16 * Math.PI / 180) * aspect) * (phone() ? 1.12 : .94));
+  return view(0, 0, 0, Math.min(680,distance), topView ? .04 : .68, topView ? 0 : -.08);
 };
 function fly(v, ms) {
   if (calm) ms = 1;
@@ -180,11 +195,15 @@ function flyTo(c, i = 0, ms = 1900) {
 }
 function resize() {
   const w = Math.max(1,stage.clientWidth), h = Math.max(1,stage.clientHeight);
-  if (w === viewport.width && h === viewport.height) return;
-  viewport = {width:w,height:h};
+  const inset = phone() || $('explore').classList.contains('ranking-hidden') ? 0 : document.querySelector('.dock').clientWidth;
+  if (w === viewport.width && h === viewport.height && inset === viewport.inset) return;
+  viewport = {width:w,height:h,inset};
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  // Reserve the dock's visual footprint, rather than making the map a smaller grid cell.
+  if (inset) camera.setViewOffset(w,h,-inset*.43,0,w,h);
+  else camera.clearViewOffset();
   camera.updateProjectionMatrix(); dirty = true;
   if (!selected && !flight) {
     const v = homeView(); camera.position.copy(v.p); controls.target.copy(v.t); controls.update();
@@ -196,7 +215,7 @@ let selected = null;
 const rows = CRISES.map(c => {
   const li = document.createElement('li');
   const col = riskColor(Math.max(...c.iso.map(i => RISK[i])));
-  li.innerHTML = `<button aria-pressed="false"><span class="rank-no"></span><b>${c.name}</b><span class="val"></span><span class="track"><span class="bar" style="background:${col}"></span></span></button>`;
+  li.innerHTML = `<button aria-pressed="false"><b>${c.name}</b><span class="val"></span><span class="track"><span class="bar" style="background:${col}"></span></span></button>`;
   li.firstChild.onclick = () => { stopTour(); select(selected === c ? null : c); };
   const label = document.createElement('div');
   label.innerHTML = `<strong></strong>${c.name}`;
@@ -207,17 +226,14 @@ function ranked() { return rows.filter(r => MODES[mode].value(r.c) !== null).sor
 function refresh() {
   const M = MODES[mode], order = ranked(), max = M.value(order[0]?.c) || 1;
   rows.forEach(r => { const off = !order.includes(r); r.li.hidden = off; if (off) r.label.style.opacity = 0; });   // no data in this view
-  order.forEach((r, index) => {
+  order.forEach(r => {
     const v = M.value(r.c);
-    r.li.querySelector('.rank-no').textContent = String(index+1).padStart(2,'0');
     r.li.querySelector('.val').textContent = r.label.firstChild.textContent = M.text(v) + (mode === 'need' && r.c.estimate ? ' est.' : '');
     r.li.querySelector('.bar').style.transform = `scaleX(${v / max})`;
     $('list').append(r.li);
   });
   $('key').textContent = M.key;
-  $('height-title').textContent = M.title;
-  $('rank-metric').textContent = M.short;
-  $('rank-description').textContent = mode === 'need' ? 'Ranked by humanitarian need' : mode === 'gap' ? 'Ranked by unfunded share' : 'Ranked by INFORM risk';
+  $('funding-summary').hidden = mode !== 'gap';
   filterList();
   document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
 }
@@ -226,14 +242,15 @@ function filterList() {
   const order = ranked();
   const shown = order.filter(r => r.c.name.toLowerCase().includes(query) || r.c.iso.some(id => id.toLowerCase().includes(query)));
   rows.forEach(r => r.li.hidden = !shown.includes(r));
-  $('rank-count').textContent = shown.length === order.length ? order.length : shown.length + '/' + order.length;
+  $('rank-count').textContent = shown.length+' matching crises';
   $('no-results').hidden = shown.length !== 0;
 }
 $('search').addEventListener('input',filterList);
 function setRankingVisible(visible) {
   $('explore').classList.toggle('ranking-hidden', !visible);
   $('toggle-ranking').setAttribute('aria-pressed',visible);
-  $('toggle-ranking').textContent = visible ? 'Hide ranking' : 'Show ranking';
+  $('toggle-ranking').textContent = visible ? 'Hide panel' : 'Show panel';
+  resize();
 }
 $('toggle-ranking').onclick = () => {
   const visible = $('toggle-ranking').getAttribute('aria-pressed') === 'true';
@@ -269,10 +286,9 @@ function hideCovered(now) {                    // a label is off when a mountain
 function placeLabels() {
   const taken = [];
   const rect = stage.getBoundingClientRect();
-  const blocked = ['.map-summary','.map-meta','#tools','.height-legend','#legend','.map-hint'].map(selector => {
-    const b = stage.querySelector(selector).getBoundingClientRect();
-    return [b.left-rect.left-4,b.top-rect.top-4,b.right-rect.left+4,b.bottom-rect.top+4];
-  });
+  const blocked = ['.dock','.map-controls','#legend'].map(selector => document.querySelector(selector).getBoundingClientRect())
+    .filter(b => b.width && b.height)
+    .map(b => [b.left-rect.left-5,b.top-rect.top-5,b.right-rect.left+5,b.bottom-rect.top+5]);
   const order = ranked(); if (selected) order.sort((a, b) => (b.c === selected) - (a.c === selected));
   for (const r of order) {
     const m = countries.find(m => m.userData.id === r.c.iso[0]); if (!m) continue;
@@ -306,7 +322,6 @@ function setTopView(on) {
   $('pitch').setAttribute('aria-pressed', on);
   $('pitch').setAttribute('aria-label', on ? 'Switch to perspective view' : 'Switch to top view');
   $('pitch').textContent = on ? '3D view' : 'Top view';
-  $('view-mode-label').textContent = on ? 'Near-overhead view' : '3D terrain relief';
 }
 $('pitch').onclick = () => {
   stopTour(); setTopView(!topView);

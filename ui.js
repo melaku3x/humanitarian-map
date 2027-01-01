@@ -34,13 +34,13 @@ export function showProfile(c, riskColor) {
   const risk = riskOf(c);
   const funded = tracked ? c.funded : null;
   $('profile-content').innerHTML = `
-    <div class="profile-country"><span class="iso">${escapeText(c.iso.join(' / '))}</span><h3>${escapeText(c.name)}</h3><span class="flagline">${tracked ? 'Tracked humanitarian crisis' : 'Country risk profile'}</span></div>
+    <div class="profile-country"><h2>${escapeText(c.name)}</h2><span class="iso">${escapeText(c.iso.join(' / '))}</span></div>
     <div class="profile-metric"><span>People in need</span><strong>${tracked ? number(c.need) + 'M' : '—'}</strong><small>${tracked ? escapeText(needPeriod(c)) : 'No estimate in this dataset'}</small></div>
     <div class="profile-metric"><span>2026 appeal funded</span><strong>${funded == null ? '—' : number(funded)+'%'}</strong>${meter(funded,'#b6b4a4')}<small>${funded == null ? 'No funding figure available' : number(100-funded)+'% funding gap · Dec 29, 2026'}</small></div>
     <div class="profile-metric"><span>INFORM risk</span><strong>${risk === undefined ? '—' : number(risk)+' / 10'}</strong>${meter(risk === undefined ? null : risk*10,riskColor(risk))}<small>Mid-2026 · EU JRC</small></div>
     ${tracked ? `<div class="profile-section"><h3>Humanitarian drivers</h3><p>${escapeText(c.drivers)}</p></div>` : '<div class="profile-section"><h3>Coverage</h3><p>No curated humanitarian crisis profile for this country. Missing data does not imply zero need.</p></div>'}
     ${c.note ? `<div class="profile-section source-note"><h3>Reporting note</h3><p>${escapeText(c.note)}</p></div>` : ''}
-    <div class="profile-section"><h3>Data provenance</h3><p>December 2026 snapshot. Manually maintained data, not a live feed.</p><button class="text-button" data-open-data>View sources &amp; methodology →</button></div>`;
+    <div class="profile-section"><button class="text-button" data-open-data>Sources &amp; methodology →</button></div>`;
   $('profile-content').scrollTop = 0;
 }
 
@@ -52,7 +52,6 @@ export function initializeUI({onSelect,onClear}) {
   }
   $('countries-nav').onclick = () => open($('countries-dialog'));
   $('data-nav').onclick = () => open($('data-dialog'));
-  $('explore-nav').onclick = () => $('explore').scrollIntoView({block:'nearest'});
   document.addEventListener('click', e => {
     if (e.target.closest('[data-open-data]')) open($('data-dialog'));
     if (e.target.closest('[data-close]')) e.target.closest('dialog')?.close();
